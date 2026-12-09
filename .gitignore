@@ -1,0 +1,17 @@
+# secrets
+.env
+.env.*
+!.env.example
+supabase/.temp/
+supabase/.branches/
+# node / python
+node_modules/
+dist/
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+# os/editor
+.DS_Store
+Thumbs.db
+.vscode/
