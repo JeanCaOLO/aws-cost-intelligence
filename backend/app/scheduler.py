@@ -1,0 +1,83 @@
+"""Planificador mínimo de tareas periódicas del host (sin dependencias externas).
+
+    cur_etl         cada 6 h: período actual; y el anterior durante los primeros 5 días del mes
+                    (AWS sigue ajustando la factura del mes cerrado hasta su cierre definitivo)
+    burn_rate       cada hora (minuto 5): recalcula la hora actual aunque no lleguen eventos
+    org_sync        diario
+    pricing_sync    semanal (Price List Bulk API)
+
+Uso:  python -m app.scheduler
+"""
+from __future__ import annotations
+
+import logging
+import time
+from collections.abc import Callable
+from datetime import date, datetime, timedelta, timezone
+
+log = logging.getLogger("scheduler")
+
+
+def job_cur_etl() -> None:
+    from app.ingestion.cur_duckdb_etl import ingest_cur_billing_period
+
+    today = datetime.now(timezone.utc).date()
+    periods = [today.replace(day=1)]
+    if today.day <= 5:
+        periods.append((today.replace(day=1) - timedelta(days=1)).replace(day=1))
+    for period in periods:
+        log.info("CUR %s -> %s", period, ingest_cur_billing_period(period))
+
+
+def job_burn_rate() -> None:
+    from app.db import get_engine
+    from app.ingestion.live_sqs_worker import alerts_for, notify, recompute_burn_rate
+
+    with get_engine().begin() as conn:
+        burn = recompute_burn_rate(conn)
+    for alert in alerts_for([], burn):
+        notify(alert)
+
+
+def job_org_sync() -> None:
+    from app.ingestion.org_inventory_sync import sync
+
+    sync()
+
+
+def job_pricing_sync() -> None:
+    from app.config import get_settings
+    from app.ingestion.pricing_bulk_sync import sync
+
+    s = get_settings()
+    sync([x.strip() for x in s.pricing_services.split(",") if x.strip()],
+         [x.strip() for x in s.pricing_regions.split(",") if x.strip()])
+
+
+JOBS: list[tuple[str, timedelta, Callable[[], None]]] = [
+    ("burn_rate", timedelta(hours=1), job_burn_rate),
+    ("cur_etl", timedelta(hours=6), job_cur_etl),
+    ("org_sync", timedelta(days=1), job_org_sync),
+    ("pricing_sync", timedelta(days=7), job_pricing_sync),
+]
+
+
+def run_forever(tick_seconds: int = 60) -> None:
+    next_run: dict[str, datetime] = {name: datetime.now(timezone.utc) for name, _, _ in JOBS}
+    while True:
+        now = datetime.now(timezone.utc)
+        for name, every, fn in JOBS:
+            if now >= next_run[name]:
+                started = time.monotonic()
+                try:
+                    fn()
+                    log.info("%s OK en %.1fs", name, time.monotonic() - started)
+                except Exception:  # noqa: BLE001 - un job fallido no detiene a los demás
+                    log.exception("%s falló", name)
+                next_run[name] = now + every
+        time.sleep(tick_seconds)
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    run_forever()

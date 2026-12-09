@@ -1,0 +1,103 @@
+# AWS Cost Intelligence
+
+Plataforma FinOps multicuenta: conciliación 100% contra la factura (CUR 2.0), burn rate en vivo
+(EventBridge → SQS), inventario y un simulador de costos auditable. El diseño completo está en
+[`aws_cost_intelligence_blueprint_t_cnico_completo.md`](aws_cost_intelligence_blueprint_t_cnico_completo.md).
+
+## Cambios respecto al blueprint
+
+| Blueprint | Implementación | Motivo |
+| :--- | :--- | :--- |
+| PostgreSQL 16 en el EC2 + Alembic | **Supabase** (Postgres + Auth), migraciones en `supabase/migrations` con RLS | Decisión del equipo: base gestionada con backups y autenticación incluidos |
+| Next.js | **React + Vite + TypeScript** (SPA) con `supabase-js` | Decisión del equipo |
+| FastAPI con todos los endpoints | FastAPI **solo para el simulador**; el resto se lee con `supabase-js` y funciones RPC | RLS de Supabase protege la lectura; los totales del simulador se calculan en el servidor |
+| Bucket CUR en `finops-tooling` | Bucket CUR en la **cuenta de administración** con lectura para el rol del host | El export escribe en un bucket de su propia cuenta (sin depender de entrega entre cuentas); el host lo lee por el VPC Gateway Endpoint |
+| Una regla EventBridge con `detail-type` + `eventName` | **Dos reglas** (llamadas API y cambios de estado EC2) | Un mismo patrón con `detail.eventName` descartaría las notificaciones de estado, que no tienen ese campo |
+| Backups `pg_dump` a S3 | Backups de Supabase | La base ya no vive en el host |
+
+## Estructura
+
+```text
+supabase/
+  config.jsonc                        # proyecto Supabase CLI (signup deshabilitado: usuarios invitados)
+  migrations/20261209000000_initial_schema.sql   # esquema §4 + finops_members + RLS + RPC
+backend/                              # Python 3.12
+  app/simulator/                      # motor + calculadores (Lambda, EC2/EBS, RDS/Aurora, S3, Networking)
+  app/ingestion/cur_duckdb_etl.py     # CUR 2.0 Parquet (S3) -> cost_daily_facts + conciliación
+  app/ingestion/live_sqs_worker.py    # EventBridge/SQS -> live_resource_events + burn rate + alertas
+  app/ingestion/pricing_bulk_sync.py  # AWS Price List Bulk API -> pricing_catalog_cache
+  app/ingestion/org_inventory_sync.py # AWS Organizations -> aws_accounts
+  app/scheduler.py                    # tareas periódicas del host
+  app/main.py                         # API del simulador (FastAPI, JWT de Supabase)
+frontend/                             # React + Vite + TS (dashboard, costos, conciliación, simulador)
+infra/
+  tooling/finops-tooling-core.yaml    # bus central, SQS+DLQ, S3 endpoint, rol y host t4g.medium
+  cur-export/data-export-cur2.yaml    # CUR 2.0 Parquet + bucket + rol lector de la Organization
+  stacksets/finops-readonly-and-events.yaml  # rol de solo lectura + reenvío de eventos (StackSet)
+  host/docker-compose.prod.yml        # simulator-api, live-worker, scheduler, frontend, túnel
+```
+
+## Modelo de acceso a datos
+
+- **Workers** (CUR, tarifas, organización, live) escriben por la conexión directa de Postgres de
+  Supabase (Session Pooler), que no pasa por RLS.
+- **Usuarios** inician sesión con Supabase Auth. Solo los que están en `finops_members`
+  (`viewer` o `admin`) leen datos; `anon` no tiene acceso a nada.
+- **Simulador**: el frontend manda el access token de Supabase a la API; la API valida firma, `aud`,
+  `iss` y expiración (JWKS o clave HS256 legacy), exige membresía y guarda el escenario con los
+  totales recalculados en el servidor. El cliente puede leer y borrar sus escenarios, pero no insertarlos.
+
+Para dar acceso a un usuario invitado (SQL editor de Supabase):
+
+```sql
+INSERT INTO public.finops_members (user_id, role)
+SELECT id, 'admin' FROM auth.users WHERE email = '<correo>';
+```
+
+## Desarrollo local
+
+```bash
+# Backend (Python 3.12)
+cd backend
+py -3.12 -m venv .venv && .venv/Scripts/python -m pip install -r requirements-dev.txt
+.venv/Scripts/python -m pytest          # 45 pruebas; las de integración levantan PostgreSQL 16 embebido (pgserver)
+cp .env.example .env                    # completar con los datos del proyecto Supabase
+.venv/Scripts/uvicorn app.main:app --reload
+
+# Base de datos
+npx supabase link --project-ref <ref>
+npx supabase db push                    # aplica supabase/migrations
+
+# Frontend
+cd frontend && cp .env.example .env && npm install && npm run dev
+```
+
+Ingesta manual:
+
+```bash
+python -m app.ingestion.pricing_bulk_sync --service AWSLambda --region us-east-1
+python -m app.ingestion.cur_duckdb_etl --period 2026-11                    # desde el bucket configurado
+python -m app.ingestion.cur_duckdb_etl --period 2026-11 --source "C:/cur/*.parquet"
+python -m app.ingestion.live_sqs_worker --once
+```
+
+## Despliegue en AWS (orden)
+
+1. **finops-tooling** (us-east-1): `infra/tooling/finops-tooling-core.yaml`. Crea `FinOpsPlatformHostRole`,
+   que los otros dos stacks referencian.
+2. **Cuenta de administración** (us-east-1): `infra/cur-export/data-export-cur2.yaml`. Sus salidas
+   son `FINOPS_CUR_BUCKET`, `FINOPS_CUR_PREFIX` y `FINOPS_ORG_READER_ROLE_ARN`.
+3. **StackSet** `SERVICE_MANAGED` con `infra/stacksets/finops-readonly-and-events.yaml` en todas las
+   regiones en uso: `CreateGlobalResources=true` solo en la región principal. Las reglas de llamadas API
+   necesitan un trail de CloudTrail con management events.
+4. En el host (SSM Session Manager): clonar el repo en `/opt/finops`, crear `backend/.env` e
+   `infra/host/.env` y ejecutar `docker compose -f infra/host/docker-compose.prod.yml --env-file infra/host/.env up -d --build`.
+
+## Estado del roadmap
+
+| Semanas | Alcance | Estado |
+| :--- | :--- | :--- |
+| 1–2 | Fundación AWS e IAM, CUR 2.0, esquema de base de datos | Plantillas y migración listas; falta desplegarlas |
+| 3–4 | Pipeline DuckDB, conciliación, dashboard contable | ETL y conciliación con pruebas; dashboard en `frontend/` |
+| 5–6 | Price List API, 5 calculadores, escenarios | Hecho; el traductor de *business drivers* está pendiente |
+| 7–8 | Capa live, alertas, optimización, producción | Worker live, burn rate y alertas hechos; pendientes: colector Resource Explorer / Compute Optimizer y reglas de desperdicio |

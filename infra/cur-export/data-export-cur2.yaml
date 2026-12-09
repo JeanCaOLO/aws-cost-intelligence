@@ -1,0 +1,180 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  AWS Cost Intelligence - CUR 2.0 (AWS Data Exports) en Parquet, horario, con Resource IDs y Split
+  Cost Allocation Data. Desplegar en la cuenta de ADMINISTRACION, region us-east-1.
+  El bucket vive en la cuenta de administracion (destino nativo del export) y concede lectura al
+  rol del host de finops-tooling, que lo lee por el VPC Gateway Endpoint de S3 sin NAT.
+  Incluye ademas el rol de solo lectura de la Organization para sincronizar cuentas.
+
+Parameters:
+  FinOpsToolingAccountId:
+    Type: String
+    AllowedPattern: "^\\d{12}$"
+  ExternalId:
+    Type: String
+    NoEcho: true
+    MinLength: 16
+  ExportName:
+    Type: String
+    Default: finops-cur2
+  S3Prefix:
+    Type: String
+    Default: cur2
+
+Resources:
+  CurBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "finops-cur2-${AWS::AccountId}"
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireOldVersions
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 30
+          - Id: HistoryToInfrequentAccess
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 90
+
+  CurBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref CurBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowDataExportsDelivery
+            Effect: Allow
+            Principal:
+              Service:
+                - bcm-data-exports.amazonaws.com
+                - billingreports.amazonaws.com
+            Action:
+              - "s3:PutObject"
+              - "s3:GetBucketPolicy"
+            Resource:
+              - !GetAtt CurBucket.Arn
+              - !Sub "${CurBucket.Arn}/*"
+            Condition:
+              StringLike:
+                "aws:SourceAccount": !Ref "AWS::AccountId"
+                "aws:SourceArn":
+                  - !Sub "arn:aws:cur:us-east-1:${AWS::AccountId}:definition/*"
+                  - !Sub "arn:aws:bcm-data-exports:us-east-1:${AWS::AccountId}:export/*"
+          - Sid: AllowFinOpsHostRead
+            Effect: Allow
+            Principal:
+              AWS: !Sub "arn:aws:iam::${FinOpsToolingAccountId}:role/FinOpsPlatformHostRole"
+            Action:
+              - "s3:GetObject"
+              - "s3:ListBucket"
+            Resource:
+              - !GetAtt CurBucket.Arn
+              - !Sub "${CurBucket.Arn}/*"
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt CurBucket.Arn
+              - !Sub "${CurBucket.Arn}/*"
+            Condition:
+              Bool:
+                "aws:SecureTransport": "false"
+
+  Cur2Export:
+    Type: AWS::BCMDataExports::Export
+    DependsOn: CurBucketPolicy
+    Properties:
+      Export:
+        Name: !Ref ExportName
+        Description: CUR 2.0 para AWS Cost Intelligence (conciliacion 100%)
+        DataQuery:
+          QueryStatement: >-
+            SELECT bill_billing_period_start_date, bill_billing_period_end_date, bill_invoice_id,
+            bill_payer_account_id, line_item_usage_account_id, line_item_line_item_type,
+            line_item_line_item_description, line_item_usage_start_date, line_item_usage_end_date,
+            line_item_product_code, line_item_usage_type, line_item_operation, line_item_resource_id,
+            line_item_usage_amount, line_item_currency_code, line_item_unblended_rate,
+            line_item_unblended_cost, line_item_net_unblended_cost, line_item_legal_entity,
+            pricing_unit, pricing_term, product_region_code, product_servicecode, product_instance_type,
+            savings_plan_savings_plan_arn, savings_plan_savings_plan_effective_cost,
+            savings_plan_net_savings_plan_effective_cost, reservation_reservation_a_r_n,
+            reservation_effective_cost, reservation_net_effective_cost, resource_tags, cost_category,
+            split_line_item_parent_resource_id, split_line_item_split_cost, split_line_item_unused_cost
+            FROM COST_AND_USAGE_REPORT
+          TableConfigurations:
+            COST_AND_USAGE_REPORT:
+              TIME_GRANULARITY: HOURLY
+              INCLUDE_RESOURCES: "TRUE"
+              INCLUDE_SPLIT_COST_ALLOCATION_DATA: "TRUE"
+              INCLUDE_MANUAL_DISCOUNT_COMPATIBILITY: "FALSE"
+        DestinationConfigurations:
+          S3Destination:
+            S3Bucket: !Ref CurBucket
+            S3Prefix: !Ref S3Prefix
+            S3Region: us-east-1
+            S3OutputConfigurations:
+              OutputType: CUSTOM
+              Format: PARQUET
+              Compression: PARQUET
+              Overwrite: OVERWRITE_REPORT
+        RefreshCadence:
+          Frequency: SYNCHRONOUS
+
+  # Lectura de la estructura de la Organization (organizations:ListAccounts solo responde aqui).
+  FinOpsOrgReaderRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: FinOpsOrgReaderRole
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub "arn:aws:iam::${FinOpsToolingAccountId}:role/FinOpsPlatformHostRole"
+            Action: "sts:AssumeRole"
+            Condition:
+              StringEquals:
+                "sts:ExternalId": !Ref ExternalId
+      Policies:
+        - PolicyName: OrganizationsReadOnly
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - "organizations:ListAccounts"
+                  - "organizations:ListTagsForResource"
+                  - "organizations:DescribeOrganization"
+                Resource: "*"
+
+Outputs:
+  CurBucketName:
+    Value: !Ref CurBucket
+    Description: Valor de FINOPS_CUR_BUCKET
+  CurPrefix:
+    Value: !Sub "${S3Prefix}/${ExportName}"
+    Description: Valor de FINOPS_CUR_PREFIX
+  OrgReaderRoleArn:
+    Value: !GetAtt FinOpsOrgReaderRole.Arn
+    Description: Valor de FINOPS_ORG_READER_ROLE_ARN

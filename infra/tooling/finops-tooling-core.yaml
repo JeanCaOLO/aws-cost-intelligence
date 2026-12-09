@@ -1,0 +1,263 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  AWS Cost Intelligence - nucleo de la cuenta finops-tooling (us-east-1): bus EventBridge central
+  restringido a la Organization, cola SQS + DLQ para la capa live, VPC Gateway Endpoint de S3, rol
+  del host y nodo ARM t4g.medium con Docker Compose. La base de datos y la autenticacion viven en
+  Supabase; el host solo necesita salida HTTPS (sin puertos de entrada: acceso via Tailscale /
+  Cloudflare Tunnel y administracion via SSM Session Manager).
+  Desplegar PRIMERO (antes de cur-export y del StackSet), porque ellos referencian FinOpsPlatformHostRole.
+
+Parameters:
+  AwsOrganizationId:
+    Type: String
+    AllowedPattern: "^o-[a-z0-9]{10,32}$"
+  ManagementAccountId:
+    Type: String
+    AllowedPattern: "^\\d{12}$"
+    Description: Cuenta de administracion (dueña del bucket CUR 2.0)
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Description: >-
+      Subred con salida a internet para llegar a Supabase y a la Price List API. Sin NAT Gateway
+      ($32+/mes): subred publica con IPv4 publica ($3.65/mes) y Security Group sin reglas de entrada.
+  RouteTableIds:
+    Type: CommaDelimitedList
+    Description: Tablas de ruteo donde asociar el Gateway Endpoint de S3
+  AssociatePublicIp:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "true"
+  InstanceType:
+    Type: String
+    Default: t4g.medium
+    AllowedValues: [t4g.small, t4g.medium, t4g.large]
+  AmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+  RootVolumeGb:
+    Type: Number
+    Default: 20
+    MinValue: 20
+
+Resources:
+  # ------------------------------------------------------------------ Capa live
+  LiveEventBus:
+    Type: AWS::Events::EventBus
+    Properties:
+      Name: finops-live-events-bus
+
+  LiveEventBusOrgPolicy:
+    Type: AWS::Events::EventBusPolicy
+    Properties:
+      EventBusName: !Ref LiveEventBus
+      StatementId: AllowOrganizationPutEvents
+      Statement:
+        Effect: Allow
+        Principal: "*"
+        Action: "events:PutEvents"
+        Resource: !GetAtt LiveEventBus.Arn
+        Condition:
+          StringEquals:
+            "aws:PrincipalOrgID": !Ref AwsOrganizationId
+
+  LiveEventsDlq:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: finops-live-events-dlq
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+
+  LiveEventsQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: finops-live-events
+      VisibilityTimeout: 120
+      MessageRetentionPeriod: 345600
+      ReceiveMessageWaitTimeSeconds: 20
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt LiveEventsDlq.Arn
+        maxReceiveCount: 5
+
+  LiveToSqsRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: finops-live-to-sqs
+      EventBusName: !Ref LiveEventBus
+      Description: Enruta todos los eventos de ciclo de vida reenviados por las cuentas miembro a SQS
+      EventPattern:
+        source: ["aws.ec2", "aws.rds"]
+      Targets:
+        - Arn: !GetAtt LiveEventsQueue.Arn
+          Id: LiveEventsQueue
+
+  # Reglas locales: los eventos de la propia cuenta finops-tooling tambien se procesan
+  LocalApiCallRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: finops-local-api-calls-to-sqs
+      EventPattern:
+        source: ["aws.ec2", "aws.rds"]
+        detail-type: ["AWS API Call via CloudTrail", "EC2 Instance State-change Notification"]
+      Targets:
+        - Arn: !GetAtt LiveEventsQueue.Arn
+          Id: LiveEventsQueue
+
+  LiveEventsQueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref LiveEventsQueue]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowFinOpsRules
+            Effect: Allow
+            Principal:
+              Service: events.amazonaws.com
+            Action: "sqs:SendMessage"
+            Resource: !GetAtt LiveEventsQueue.Arn
+            Condition:
+              ArnEquals:
+                "aws:SourceArn":
+                  - !GetAtt LiveToSqsRule.Arn
+                  - !GetAtt LocalApiCallRule.Arn
+
+  # ------------------------------------------------------------------ Red
+  S3GatewayEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref VpcId
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.s3"
+      VpcEndpointType: Gateway
+      RouteTableIds: !Ref RouteTableIds
+
+  HostSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: FinOps host - sin entrada; solo salida HTTPS y Postgres (Supabase pooler)
+      VpcId: !Ref VpcId
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+          Description: HTTPS (Supabase API, AWS APIs, Price List, Tailscale/Cloudflare)
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          CidrIp: 0.0.0.0/0
+          Description: Supabase Postgres (Session Pooler)
+        - IpProtocol: udp
+          FromPort: 41641
+          ToPort: 41641
+          CidrIp: 0.0.0.0/0
+          Description: Tailscale (WireGuard directo; opcional)
+
+  # ------------------------------------------------------------------ Host
+  FinOpsPlatformHostRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: FinOpsPlatformHostRole
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: "sts:AssumeRole"
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: FinOpsHost
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: AssumeMemberReadOnlyRoles
+                Effect: Allow
+                Action: "sts:AssumeRole"
+                Resource:
+                  - "arn:aws:iam::*:role/FinOpsCostIntelligenceReadOnlyRole"
+                  - !Sub "arn:aws:iam::${ManagementAccountId}:role/FinOpsOrgReaderRole"
+                Condition:
+                  StringEquals:
+                    "aws:ResourceOrgID": !Ref AwsOrganizationId
+              - Sid: ConsumeLiveQueue
+                Effect: Allow
+                Action:
+                  - "sqs:ReceiveMessage"
+                  - "sqs:DeleteMessage"
+                  - "sqs:ChangeMessageVisibility"
+                  - "sqs:GetQueueAttributes"
+                Resource: !GetAtt LiveEventsQueue.Arn
+              - Sid: ReadCurDataLake
+                Effect: Allow
+                Action:
+                  - "s3:GetObject"
+                  - "s3:ListBucket"
+                Resource:
+                  - !Sub "arn:aws:s3:::finops-cur2-${ManagementAccountId}"
+                  - !Sub "arn:aws:s3:::finops-cur2-${ManagementAccountId}/*"
+              - Sid: SelfCostMetrics
+                Effect: Allow
+                Action:
+                  - "cloudwatch:GetMetricData"
+                  - "ce:GetCostAndUsage"
+                Resource: "*"
+
+  HostInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref FinOpsPlatformHostRole]
+
+  HostInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: !Ref InstanceType
+      ImageId: !Ref AmiId
+      IamInstanceProfile: !Ref HostInstanceProfile
+      MetadataOptions:
+        HttpTokens: required
+        HttpPutResponseHopLimit: 2
+      NetworkInterfaces:
+        - DeviceIndex: "0"
+          SubnetId: !Ref SubnetId
+          AssociatePublicIpAddress: !Ref AssociatePublicIp
+          GroupSet: [!Ref HostSecurityGroup]
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeType: gp3
+            VolumeSize: !Ref RootVolumeGb
+            Encrypted: true
+            DeleteOnTermination: true
+      Tags:
+        - Key: Name
+          Value: finops-platform-host
+        - Key: project
+          Value: finops-tooling
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          set -euxo pipefail
+          dnf install -y docker git
+          systemctl enable --now docker
+          mkdir -p /usr/local/lib/docker/cli-plugins
+          curl -fsSL "https://github.com/docker/compose/releases/download/v2.29.7/docker-compose-linux-aarch64" \
+            -o /usr/local/lib/docker/cli-plugins/docker-compose
+          chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+          usermod -aG docker ssm-user || true
+          mkdir -p /opt/finops
+
+Outputs:
+  LiveEventBusArn:
+    Value: !GetAtt LiveEventBus.Arn
+    Description: Parametro CentralEventBusArn del StackSet
+  LiveQueueUrl:
+    Value: !Ref LiveEventsQueue
+    Description: Valor de FINOPS_LIVE_QUEUE_URL
+  HostRoleArn:
+    Value: !GetAtt FinOpsPlatformHostRole.Arn
+  HostInstanceId:
+    Value: !Ref HostInstance

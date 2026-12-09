@@ -1,0 +1,58 @@
+# Host finops-tooling (t4g.medium). La base de datos y Auth están en Supabase.
+#   cd /opt/finops/aws-cost-intelligence   (backend/.env = FINOPS_*, infra/host/.env = VITE_* + túnel)
+#   docker compose -f infra/host/docker-compose.prod.yml --env-file infra/host/.env up -d --build
+# Acceso: sin puertos públicos. Los servicios escuchan en 127.0.0.1 y se publican por
+# Cloudflare Tunnel (perfil "tunnel") o Tailscale instalado en el host.
+name: finops
+
+x-backend: &backend
+  build:
+    context: ../../backend
+  image: finops-backend:latest
+  env_file: ../../backend/.env
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
+services:
+  simulator-api:
+    <<: *backend
+    ports: ["127.0.0.1:8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  live-worker:
+    <<: *backend
+    command: ["python", "-m", "app.ingestion.live_sqs_worker"]
+
+  scheduler:
+    <<: *backend
+    command: ["python", "-m", "app.scheduler"]
+    read_only: false  # DuckDB usa disco temporal al procesar CUR grandes
+    mem_limit: 2g
+
+  frontend:
+    build:
+      context: ../../frontend
+      args:
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL}
+        VITE_SUPABASE_PUBLISHABLE_KEY: ${VITE_SUPABASE_PUBLISHABLE_KEY}
+        VITE_SIMULATOR_API_URL: ${VITE_SIMULATOR_API_URL}
+    image: finops-frontend:latest
+    restart: unless-stopped
+    ports: ["127.0.0.1:8080:80"]
+
+  cloudflared:
+    profiles: ["tunnel"]
+    image: cloudflare/cloudflared:2024.12.2
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}
+    restart: unless-stopped
+    network_mode: host

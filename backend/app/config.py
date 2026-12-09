@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     live_queue_url: str = ""
     live_alert_monthly_threshold_usd: float = 200.0
     live_alert_pct_threshold: float = 20.0
+    # Webhook entrante (Slack o compatible con {"text": ...}) para alertas
+    alert_webhook_url: str = ""
 
     # Acceso cross-account (rol desplegado por StackSet)
     member_role_name: str = "FinOpsCostIntelligenceReadOnlyRole"

@@ -1,0 +1,147 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  AWS Cost Intelligence - rol FinOps de solo lectura + reenvio de eventos de ciclo de vida al bus
+  central de finops-tooling. Desplegar como StackSet SERVICE_MANAGED en toda la Organization y en
+  TODAS las regiones en uso (las reglas de EventBridge son regionales). El rol IAM es global: se crea
+  solo en la region principal (CreateGlobalResources=true) y en el resto con false.
+
+Parameters:
+  FinOpsToolingAccountId:
+    Type: String
+    AllowedPattern: "^\\d{12}$"
+  AwsOrganizationId:
+    Type: String
+    AllowedPattern: "^o-[a-z0-9]{10,32}$"
+  ExternalId:
+    Type: String
+    NoEcho: true
+    MinLength: 16
+  CentralEventBusArn:
+    Type: String
+    Description: ARN del bus finops-live-events-bus en finops-tooling (misma region que esta instancia del stack)
+  CreateGlobalResources:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "true"
+    Description: true solo en la region principal (crea el rol IAM de solo lectura)
+
+Conditions:
+  IsPrimaryRegion: !Equals [!Ref CreateGlobalResources, "true"]
+
+Resources:
+  FinOpsReadOnlyRole:
+    Type: AWS::IAM::Role
+    Condition: IsPrimaryRegion
+    Properties:
+      RoleName: FinOpsCostIntelligenceReadOnlyRole
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub "arn:aws:iam::${FinOpsToolingAccountId}:role/FinOpsPlatformHostRole"
+            Action: "sts:AssumeRole"
+            Condition:
+              StringEquals:
+                "sts:ExternalId": !Ref ExternalId
+                "aws:PrincipalOrgID": !Ref AwsOrganizationId
+      Policies:
+        - PolicyName: FinOpsInventoryAndMetricsReadOnly
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: InventoryAndUtilization
+                Effect: Allow
+                Action:
+                  - "resource-explorer-2:Search"
+                  - "resource-explorer-2:ListIndexes"
+                  - "resource-explorer-2:ListViews"
+                  - "tag:GetResources"
+                  - "ec2:DescribeInstances"
+                  - "ec2:DescribeVolumes"
+                  - "ec2:DescribeAddresses"
+                  - "ec2:DescribeNatGateways"
+                  - "rds:DescribeDBInstances"
+                  - "rds:DescribeDBClusters"
+                  - "lambda:ListFunctions"
+                  - "s3:ListAllMyBuckets"
+                  - "s3:GetBucketLocation"
+                  - "cloudwatch:GetMetricData"
+                  - "compute-optimizer:Get*"
+                Resource: "*"
+              - Sid: ExplicitDenyBusinessDataRead
+                Effect: Deny
+                Action:
+                  - "s3:GetObject"
+                  - "secretsmanager:GetSecretValue"
+                  - "ssm:GetParameter*"
+                  - "kms:Decrypt"
+                Resource: "*"
+
+  EventBridgeForwardRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: events.amazonaws.com
+            Action: "sts:AssumeRole"
+            Condition:
+              StringEquals:
+                "aws:SourceAccount": !Ref "AWS::AccountId"
+      Policies:
+        - PolicyName: PutEventsToCentralFinOpsBus
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: "events:PutEvents"
+                Resource: !Ref CentralEventBusArn
+
+  # Llamadas API (CloudTrail). Requiere un trail de management events activo (p. ej. el trail de la Organization).
+  LiveApiCallForwardRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: FinOpsLiveApiCallForwardRule
+      Description: Reenvia creacion, cambio y borrado de EC2, EBS, NAT y RDS al bus central FinOps
+      EventPattern:
+        source: ["aws.ec2", "aws.rds"]
+        detail-type: ["AWS API Call via CloudTrail"]
+        detail:
+          eventName:
+            - "RunInstances"
+            - "StartInstances"
+            - "StopInstances"
+            - "TerminateInstances"
+            - "CreateVolume"
+            - "DeleteVolume"
+            - "CreateNatGateway"
+            - "DeleteNatGateway"
+            - "CreateDBInstance"
+            - "ModifyDBInstance"
+            - "DeleteDBInstance"
+            - "ModifyDBCluster"
+      Targets:
+        - Arn: !Ref CentralEventBusArn
+          Id: CentralFinOpsBusTarget
+          RoleArn: !GetAtt EventBridgeForwardRole.Arn
+
+  # Cambios de estado nativos de EC2 (no dependen de CloudTrail). Regla separada: un mismo patron con
+  # detail.eventName descartaria estas notificaciones, que no llevan ese campo.
+  LiveEc2StateForwardRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: FinOpsLiveEc2StateForwardRule
+      Description: Reenvia cambios de estado de instancias EC2 al bus central FinOps
+      EventPattern:
+        source: ["aws.ec2"]
+        detail-type: ["EC2 Instance State-change Notification"]
+        detail:
+          state: ["running", "stopped", "terminated"]
+      Targets:
+        - Arn: !Ref CentralEventBusArn
+          Id: CentralFinOpsBusTarget
+          RoleArn: !GetAtt EventBridgeForwardRole.Arn
