@@ -1,0 +1,22 @@
+# dependencias y build
+node_modules
+dist
+dist-ssr
+*.tsbuildinfo
+
+# variables de entorno (nunca se versionan; solo el ejemplo)
+.env*
+!.env.example
+*.local
+
+# logs
+logs
+*.log
+npm-debug.log*
+
+# editor / SO
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+Thumbs.db

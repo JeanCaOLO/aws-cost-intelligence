@@ -1,0 +1,117 @@
+import type { AuthError, Session } from '@supabase/supabase-js'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { fetchIsMember } from '../lib/api'
+import { initialAuthLinkType, supabase } from '../lib/supabase'
+import { AuthContext, type AuthContextValue, type MembershipStatus } from './context'
+
+function translateAuthError(error: AuthError): string {
+  const msg = error.message.toLowerCase()
+  if (msg.includes('invalid login credentials')) return 'Correo o contraseña incorrectos.'
+  if (msg.includes('email not confirmed')) return 'Tu correo aún no está confirmado. Revisa la invitación recibida.'
+  if (msg.includes('rate limit') || error.status === 429) return 'Demasiados intentos. Espera un momento e inténtalo de nuevo.'
+  if (msg.includes('password should be') || msg.includes('weak')) return 'La contraseña no cumple la política de seguridad (usa al menos 8 caracteres).'
+  if (msg.includes('same password') || msg.includes('different from the old')) return 'La nueva contraseña debe ser distinta de la anterior.'
+  if (msg.includes('fetch') || msg.includes('network')) return 'No se pudo contactar a Supabase. Revisa tu conexión.'
+  return error.message
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [initializing, setInitializing] = useState(true)
+  const [session, setSession] = useState<Session | null>(null)
+  const [membershipTick, setMembershipTick] = useState(0)
+  // Resultado de la última verificación, etiquetado con la clave (usuario + reintento) a la que corresponde.
+  const [membership, setMembership] = useState<{ for: string | null; status: MembershipStatus; error: string | null }>({
+    for: null,
+    status: 'unknown',
+    error: null,
+  })
+  const [passwordSetupRequired, setPasswordSetupRequired] = useState(initialAuthLinkType !== null)
+
+  useEffect(() => {
+    let active = true
+    supabase.auth.getSession().then(({ data }) => {
+      if (!active) return
+      setSession(data.session)
+      setInitializing(false)
+    })
+    // No llamar a otros métodos de supabase dentro del callback (puede bloquear el lock de auth).
+    const { data } = supabase.auth.onAuthStateChange((event, next) => {
+      setSession(next)
+      setInitializing(false)
+      if (event === 'PASSWORD_RECOVERY') setPasswordSetupRequired(true)
+      if (event === 'SIGNED_OUT') setPasswordSetupRequired(false)
+    })
+    return () => {
+      active = false
+      data.subscription.unsubscribe()
+    }
+  }, [])
+
+  const userId = session?.user.id ?? null
+  const membershipKey = userId ? `${userId}#${membershipTick}` : null
+
+  // RLS devuelve vacío a quien no está en finops_members: se detecta explícitamente tras el login.
+  useEffect(() => {
+    if (!membershipKey) return
+    let active = true
+    fetchIsMember().then(
+      (isMember) => {
+        if (active) setMembership({ for: membershipKey, status: isMember ? 'member' : 'not_member', error: null })
+      },
+      (err: unknown) => {
+        if (active) {
+          setMembership({ for: membershipKey, status: 'error', error: err instanceof Error ? err.message : String(err) })
+        }
+      },
+    )
+    return () => {
+      active = false
+    }
+  }, [membershipKey])
+
+  const signIn = useCallback(async (email: string, password: string) => {
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+    return error ? translateAuthError(error) : null
+  }, [])
+
+  const signOut = useCallback(async () => {
+    await supabase.auth.signOut()
+  }, [])
+
+  const sendPasswordReset = useCallback(async (email: string) => {
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: `${window.location.origin}/`,
+    })
+    return error ? translateAuthError(error) : null
+  }, [])
+
+  const updatePassword = useCallback(async (password: string) => {
+    const { error } = await supabase.auth.updateUser({ password })
+    if (error) return translateAuthError(error)
+    setPasswordSetupRequired(false)
+    if (window.location.hash) window.history.replaceState(null, '', window.location.pathname + window.location.search)
+    return null
+  }, [])
+
+  const recheckMembership = useCallback(() => setMembershipTick((t) => t + 1), [])
+
+  const value = useMemo<AuthContextValue>(() => {
+    // Mientras no llegue la verificación de la clave actual, el estado es "checking".
+    const current = membership.for === membershipKey ? membership : { status: 'checking' as const, error: null }
+    return {
+      initializing,
+      session,
+      user: session?.user ?? null,
+      membership: membershipKey ? current.status : 'unknown',
+      membershipError: membershipKey ? current.error : null,
+      passwordSetupRequired: passwordSetupRequired && session !== null,
+      signIn,
+      signOut,
+      sendPasswordReset,
+      updatePassword,
+      recheckMembership,
+    }
+  }, [initializing, session, membershipKey, membership, passwordSetupRequired, signIn, signOut, sendPasswordReset, updatePassword, recheckMembership])
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+}

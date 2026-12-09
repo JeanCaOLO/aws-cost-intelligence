@@ -1,0 +1,28 @@
+import type { Session, User } from '@supabase/supabase-js'
+import { createContext, useContext } from 'react'
+
+export type MembershipStatus = 'unknown' | 'checking' | 'member' | 'not_member' | 'error'
+
+export interface AuthContextValue {
+  /** true hasta que supabase-js restaura (o descarta) la sesión persistida. */
+  initializing: boolean
+  session: Session | null
+  user: User | null
+  membership: MembershipStatus
+  membershipError: string | null
+  /** El usuario llegó desde un enlace de invitación/recuperación y debe definir contraseña. */
+  passwordSetupRequired: boolean
+  signIn: (email: string, password: string) => Promise<string | null>
+  signOut: () => Promise<void>
+  sendPasswordReset: (email: string) => Promise<string | null>
+  updatePassword: (password: string) => Promise<string | null>
+  recheckMembership: () => void
+}
+
+export const AuthContext = createContext<AuthContextValue | null>(null)
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext)
+  if (!ctx) throw new Error('useAuth debe usarse dentro de <AuthProvider>')
+  return ctx
+}
