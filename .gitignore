@@ -15,3 +15,8 @@ __pycache__/
 .DS_Store
 Thumbs.db
 .vscode/
+# python tooling
+*.duckdb
+.coverage
+# frontend build
+frontend/dist/

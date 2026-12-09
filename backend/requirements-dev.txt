@@ -1,0 +1,5 @@
+-r requirements.txt
+pytest>=8
+pyarrow>=16
+# PostgreSQL 16 embebido para pruebas de integración de las migraciones de Supabase
+pgserver>=0.1.4

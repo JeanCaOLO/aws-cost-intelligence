@@ -1,0 +1,52 @@
+"""Configuración central leída de variables de entorno (prefijo FINOPS_)."""
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="FINOPS_", env_file=".env", extra="ignore")
+
+    # Postgres de Supabase (driver psycopg 3). En EC2 usar el Session Pooler (IPv4), p. ej.
+    # postgresql+psycopg://postgres.<ref>:<password>@aws-0-us-east-1.pooler.supabase.com:5432/postgres
+    database_url: str = "postgresql+psycopg://postgres:postgres@127.0.0.1:54322/postgres"
+
+    # Supabase Auth: el simulador valida el access token del usuario.
+    # Con claves de firma asimétricas basta supabase_url (JWKS); con la clave legacy, supabase_jwt_secret.
+    supabase_url: str = "http://127.0.0.1:54321"
+    supabase_jwt_secret: str = ""
+
+    aws_region: str = "us-east-1"
+
+    # CUR 2.0 (Data Exports) en el bucket del Data Lake de finops-tooling
+    cur_bucket: str = ""
+    cur_prefix: str = "cur2/finops-cur2"
+    # Etiqueta de costo (CUR 2.0: user_<tag>) que asigna cada línea a un proyecto
+    project_tag_key: str = "user_project"
+
+    # Capa live
+    live_queue_url: str = ""
+    live_alert_monthly_threshold_usd: float = 200.0
+    live_alert_pct_threshold: float = 20.0
+
+    # Acceso cross-account (rol desplegado por StackSet)
+    member_role_name: str = "FinOpsCostIntelligenceReadOnlyRole"
+    member_role_external_id: str = ""
+    # Rol en la cuenta de administración con organizations:ListAccounts (vacío = credenciales locales)
+    org_reader_role_arn: str = ""
+
+    # Tarifas: servicios y regiones sincronizados desde la Price List Bulk API
+    pricing_services: str = "AmazonEC2,AmazonRDS,AWSLambda,AmazonS3,AWSDataTransfer,AmazonVPC"
+    pricing_regions: str = "us-east-1"
+
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    @property
+    def psycopg_dsn(self) -> str:
+        """DSN libpq para psycopg (sin el sufijo de dialecto de SQLAlchemy)."""
+        return self.database_url.replace("postgresql+psycopg://", "postgresql://", 1)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
