@@ -101,3 +101,28 @@ def test_scenario_delete_owner_or_admin(pg_dsn, pg, make_user):
             conn.execute("INSERT INTO simulation_scenarios (name) VALUES ('forged')")
         as_user(conn, admin)
         assert conn.execute("DELETE FROM simulation_scenarios WHERE id = %s", (sid,)).rowcount == 1
+
+
+def test_cost_service_project_crosses_both_dimensions(pg_dsn, seeded, make_user):
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("""INSERT INTO cost_daily_facts (billing_period, usage_date, account_id, service_code, usage_type,
+                            line_item_type, unblended_cost, net_amortized_cost, allocation_method, assigned_project)
+                        VALUES ('2026-11-01', '2026-11-04', %s, 'AmazonEC2', 'Box', 'Usage', 5, 5, 'direct', 'beta'),
+                               ('2026-11-01', '2026-11-05', %s, 'AmazonEC2', 'Box', 'Usage', 1, 1, 'direct', 'alpha')""",
+                     (A1, A1))
+    member, outsider = make_user("viewer"), make_user(role=None)
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        as_user(conn, member)
+        rows = [(s, p, float(u), float(n)) for s, p, u, n in conn.execute("SELECT * FROM cost_service_project()")]
+        assert rows == [("AmazonEC2", "alpha", 11.0, 9.0), ("AmazonEC2", "beta", 5.0, 5.0),
+                        ("AmazonS3", "(sin proyecto)", 2.0, 2.0)]
+        assert [r[1] for r in conn.execute("SELECT * FROM cost_service_project('2026-10-01')")] == ["(sin proyecto)"]
+        # La suma del cruce cuadra con el total del resumen.
+        assert sum(r[2] for r in rows) == conn.execute("SELECT cost_summary()").fetchone()[0]["total_unblended"]
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        as_user(conn, outsider)
+        assert conn.execute("SELECT COUNT(*) FROM cost_service_project()").fetchone()[0] == 0
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("SET ROLE anon")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute("SELECT * FROM cost_service_project()")

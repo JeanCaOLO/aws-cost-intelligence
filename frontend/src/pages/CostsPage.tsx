@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { DailyCostChart } from '../components/charts'
-import { IconAlert, IconCosts, IconWallet } from '../components/icons'
+import { IconAlert, IconChevron, IconCosts, IconWallet } from '../components/icons'
 import {
   Badge,
   Card,
@@ -14,7 +14,14 @@ import {
   SegmentedControl,
   SkeletonRows,
 } from '../components/ui'
-import { fetchCostDaily, fetchCostSummary, fetchPeriods, type CostBreakdownRow } from '../lib/api'
+import {
+  fetchCostDaily,
+  fetchCostServiceProject,
+  fetchCostSummary,
+  fetchPeriods,
+  type CostBreakdownRow,
+  type ServiceProjectCost,
+} from '../lib/api'
 import { METRIC_LABEL, type CostMetric } from '../lib/metrics'
 import { fmtPct, fmtPeriod, fmtUsd, fmtUsdSigned, shortServiceName } from '../lib/format'
 import { inputCls, inputSmCls, labelCls, tableCls, tdCls, tdNum, thCls, trCls } from '../lib/styles'
@@ -33,26 +40,78 @@ const UNASSIGNED_PROJECT = '(sin proyecto)'
 const metricValue = (row: CostBreakdownRow, metric: CostMetric) =>
   metric === 'unblended' ? row.unblended_cost : row.net_amortized_cost
 
+type Children = Record<string, CostBreakdownRow[]>
+
+function ShareBar({ value, max, share, warn }: { value: number; max: number; share: string; warn?: boolean }) {
+  return (
+    <div className="flex items-center gap-2">
+      <div className="h-2 flex-1 rounded-full bg-marca-50">
+        <div
+          className={`h-2 rounded-full ${warn ? 'bg-amber-400' : 'bg-series-1'}`}
+          style={{ width: `${max > 0 ? Math.max(1, (value / max) * 100) : 0}%` }}
+        />
+      </div>
+      <span className="w-12 text-right text-xs tabular text-slate-500">{share}</span>
+    </div>
+  )
+}
+
 function BreakdownTable({
   rows,
   metric,
   total,
   dimension,
+  childRows,
 }: {
   rows: CostBreakdownRow[]
   metric: CostMetric
   total: number
   dimension: Dimension
+  /** Desglose del segundo nivel por clave de la fila padre (servicio → proyectos, proyecto → servicios). */
+  childRows?: Children
 }) {
   const sorted = useMemo(() => [...rows].sort((a, b) => metricValue(b, metric) - metricValue(a, metric)), [rows, metric])
   const max = Math.max(0, ...sorted.map((r) => metricValue(r, metric)))
   const other: CostMetric = metric === 'unblended' ? 'net_amortized' : 'unblended'
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
+  const childDimension: Dimension | null = dimension === 'service' ? 'project' : dimension === 'project' ? 'service' : null
+  const expandable = (key: string) => Boolean(childDimension && childRows?.[key]?.length)
+  const allKeys = sorted.filter((r) => expandable(r.key)).map((r) => r.key)
+  const allOpen = allKeys.length > 0 && allKeys.every((k) => expanded.has(k))
+
+  const toggle = (key: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+
+  const label = (dim: Dimension, row: CostBreakdownRow) => (dim === 'service' ? shortServiceName(row.label) : row.label)
 
   return (
     <table className={tableCls}>
       <thead>
         <tr>
-          <th className={thCls}>{DIMENSIONS.find((d) => d.value === dimension)?.label}</th>
+          <th className={thCls}>
+            <div className="flex items-center gap-3">
+              <span>
+                {DIMENSIONS.find((d) => d.value === dimension)?.label}
+                {childDimension && (
+                  <span className="font-normal text-slate-400"> → {DIMENSIONS.find((d) => d.value === childDimension)?.label.toLowerCase()}s</span>
+                )}
+              </span>
+              {allKeys.length > 0 && (
+                <button
+                  type="button"
+                  className="rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-marca-700 normal-case hover:bg-marca-50"
+                  onClick={() => setExpanded(allOpen ? new Set() : new Set(allKeys))}
+                >
+                  {allOpen ? 'Contraer todo' : 'Expandir todo'}
+                </button>
+              )}
+            </div>
+          </th>
           <th className={`${thCls} w-1/3`}>Participación</th>
           <th className={`${thCls} text-right`}>{METRIC_LABEL[metric]}</th>
           <th className={`${thCls} text-right`}>{METRIC_LABEL[other]}</th>
@@ -65,45 +124,101 @@ function BreakdownTable({
         {sorted.map((r) => {
           const value = metricValue(r, metric)
           const unassigned = dimension === 'project' && r.key === UNASSIGNED_PROJECT
-          const shortLabel = dimension === 'service' ? shortServiceName(r.label) : r.label
+          const shortLabel = label(dimension, r)
+          const canExpand = expandable(r.key)
+          const open = canExpand && expanded.has(r.key)
+          const kids = open
+            ? [...(childRows?.[r.key] ?? [])].sort((a, b) => metricValue(b, metric) - metricValue(a, metric))
+            : []
+          const kidMax = Math.max(0, ...kids.map((k) => metricValue(k, metric)))
           return (
-            <tr key={r.key} className={unassigned ? 'bg-amber-50/80 transition-colors hover:bg-amber-50' : trCls}>
-              <td className={`${tdCls} max-w-80`}>
-                <div className="flex min-w-0 items-center gap-2">
-                  <span className="truncate font-semibold text-carbon" title={r.label}>
-                    {shortLabel}
-                  </span>
-                  {unassigned && <Badge tone="warn">Sin asignar</Badge>}
-                </div>
-                {dimension === 'account' && r.label !== r.key && (
-                  <div className="font-mono text-[11px] text-slate-400">{r.key}</div>
-                )}
-                {dimension === 'service' && shortLabel !== r.label && (
-                  <div className="truncate text-[11px] text-slate-400" title={r.label}>
-                    {r.label}
+            <Fragment key={r.key}>
+              <tr
+                className={`${unassigned ? 'bg-amber-50/80 transition-colors hover:bg-amber-50' : trCls} ${canExpand ? 'cursor-pointer' : ''}`}
+                onClick={canExpand ? () => toggle(r.key) : undefined}
+              >
+                <td className={`${tdCls} max-w-80`}>
+                  <div className="flex min-w-0 items-center gap-2">
+                    {childDimension && (
+                      <button
+                        type="button"
+                        aria-expanded={open}
+                        aria-label={`${open ? 'Contraer' : 'Expandir'} ${r.label}`}
+                        disabled={!canExpand}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          toggle(r.key)
+                        }}
+                        className="-ml-1 grid size-6 shrink-0 place-items-center rounded-md text-slate-400 hover:bg-marca-50 hover:text-marca-700 disabled:invisible"
+                      >
+                        <IconChevron size={14} className={`transition-transform ${open ? 'rotate-90' : ''}`} />
+                      </button>
+                    )}
+                    <span className="truncate font-semibold text-carbon" title={r.label}>
+                      {shortLabel}
+                    </span>
+                    {unassigned && <Badge tone="warn">Sin asignar</Badge>}
+                    {canExpand && (
+                      <span className="shrink-0 rounded-full bg-fondo px-1.5 text-[10px] font-semibold text-slate-500 ring-1 ring-slate-100 ring-inset">
+                        {childRows?.[r.key]?.length}
+                      </span>
+                    )}
                   </div>
-                )}
-              </td>
-              <td className={`${tdCls} min-w-40`}>
-                <div className="flex items-center gap-2">
-                  <div className="h-2 flex-1 rounded-full bg-marca-50">
-                    <div
-                      className={`h-2 rounded-full ${unassigned ? 'bg-amber-400' : 'bg-series-1'}`}
-                      style={{ width: `${max > 0 ? Math.max(1, (value / max) * 100) : 0}%` }}
-                    />
-                  </div>
-                  <span className="w-12 text-right text-xs tabular text-slate-500">{total ? fmtPct(value / total) : '—'}</span>
-                </div>
-              </td>
-              <td className={`${tdNum} font-semibold text-carbon`}>{fmtUsd(value)}</td>
-              <td className={`${tdNum} text-slate-500`}>{fmtUsd(metricValue(r, other))}</td>
-              <td className={`${tdNum} text-slate-500`}>{fmtUsdSigned(r.net_amortized_cost - r.unblended_cost)}</td>
-            </tr>
+                  {dimension === 'account' && r.label !== r.key && (
+                    <div className="font-mono text-[11px] text-slate-400">{r.key}</div>
+                  )}
+                  {dimension === 'service' && shortLabel !== r.label && (
+                    <div className={`truncate text-[11px] text-slate-400 ${childDimension ? 'pl-7' : ''}`} title={r.label}>
+                      {r.label}
+                    </div>
+                  )}
+                </td>
+                <td className={`${tdCls} min-w-40`}>
+                  <ShareBar value={value} max={max} share={total ? fmtPct(value / total) : '—'} warn={unassigned} />
+                </td>
+                <td className={`${tdNum} font-semibold text-carbon`}>{fmtUsd(value)}</td>
+                <td className={`${tdNum} text-slate-500`}>{fmtUsd(metricValue(r, other))}</td>
+                <td className={`${tdNum} text-slate-500`}>{fmtUsdSigned(r.net_amortized_cost - r.unblended_cost)}</td>
+              </tr>
+              {kids.map((k) => {
+                const kv = metricValue(k, metric)
+                const kidUnassigned = childDimension === 'project' && k.key === UNASSIGNED_PROJECT
+                const kidLabel = label(childDimension as Dimension, k)
+                return (
+                  <tr key={`${r.key}::${k.key}`} className="bg-fondo/70 text-[13px]">
+                    <td className={`${tdCls} max-w-80 py-1.5 pl-12`}>
+                      <div className="flex min-w-0 items-center gap-2 border-l-2 border-marca-100 pl-3">
+                        <span className={`truncate ${kidUnassigned ? 'text-amber-700' : 'text-slate-600'}`} title={k.label}>
+                          {kidLabel}
+                        </span>
+                        {kidUnassigned && <Badge tone="warn">Sin asignar</Badge>}
+                      </div>
+                    </td>
+                    <td className={`${tdCls} min-w-40 py-1.5`} title={`${total ? fmtPct(kv / total) : '—'} del total`}>
+                      <ShareBar value={kv} max={kidMax} share={value ? fmtPct(kv / value) : '—'} warn={kidUnassigned} />
+                    </td>
+                    <td className={`${tdNum} py-1.5 text-slate-700`}>{fmtUsd(kv)}</td>
+                    <td className={`${tdNum} py-1.5 text-slate-400`}>{fmtUsd(metricValue(k, other))}</td>
+                    <td className={`${tdNum} py-1.5 text-slate-400`}>{fmtUsdSigned(k.net_amortized_cost - k.unblended_cost)}</td>
+                  </tr>
+                )
+              })}
+            </Fragment>
           )
         })}
       </tbody>
     </table>
   )
+}
+
+/** Agrupa el cruce servicio × proyecto por la dimensión padre. */
+function groupChildren(cross: ServiceProjectCost[], parent: 'service' | 'project'): Children {
+  const out: Children = {}
+  for (const c of cross) {
+    const [pk, ck] = parent === 'service' ? [c.service_code, c.project] : [c.project, c.service_code]
+    ;(out[pk] ??= []).push({ key: ck, label: ck, unblended_cost: c.unblended_cost, net_amortized_cost: c.net_amortized_cost })
+  }
+  return out
 }
 
 export default function CostsPage() {
@@ -123,6 +238,11 @@ export default function CostsPage() {
   const periods = useAsync(fetchPeriods, 'periods')
   const summary = useAsync(() => fetchCostSummary(period || null), `summary:${period}`)
   const daily = useAsync(() => fetchCostDaily(period || null, accountId || null), `daily:${period}:${accountId}`)
+  const cross = useAsync(() => fetchCostServiceProject(period || null), `cross:${period}`)
+  const childRows = useMemo(
+    () => (cross.data && dimension !== 'account' ? groupChildren(cross.data, dimension) : undefined),
+    [cross.data, dimension],
+  )
 
   const s = summary.data
   const hasData = Boolean(s?.billing_period)
@@ -140,11 +260,12 @@ export default function CostsPage() {
         subtitle="Facturación oficial CUR 2.0 conciliada: desglose por servicio, cuenta y proyecto."
         actions={
           <RefreshButton
-            loading={summary.loading || daily.loading}
+            loading={summary.loading || daily.loading || cross.loading}
             onClick={() => {
               periods.reload()
               summary.reload()
               daily.reload()
+              cross.reload()
             }}
           />
         }
@@ -183,10 +304,11 @@ export default function CostsPage() {
         </p>
       </FilterBar>
 
-      {(summary.error || periods.error) && (
+      {(summary.error || periods.error || cross.error) && (
         <div className="mb-4 space-y-2">
           {summary.error && <ErrorBanner error={summary.error} onRetry={summary.reload} />}
           {periods.error && <ErrorBanner error={periods.error} onRetry={periods.reload} />}
+          {cross.error && <ErrorBanner error={cross.error} onRetry={cross.reload} />}
         </div>
       )}
 
@@ -247,7 +369,9 @@ export default function CostsPage() {
             <Card
               className="2xl:col-span-3"
               title="Desglose"
-              subtitle={`${METRIC_LABEL[metric]} · ordenado de mayor a menor`}
+              subtitle={`${METRIC_LABEL[metric]} · ordenado de mayor a menor${
+                dimension === 'service' ? ' · expande un servicio para ver sus proyectos' : dimension === 'project' ? ' · expande un proyecto para ver sus servicios' : ''
+              }`}
               actions={
                 <SegmentedControl label="Dimensión del desglose" value={dimension} onChange={setDimension} options={DIMENSIONS} />
               }
@@ -259,7 +383,14 @@ export default function CostsPage() {
                 </div>
               ) : rows.length ? (
                 <div className="scroll-fino max-h-[520px] overflow-auto">
-                  <BreakdownTable rows={rows} metric={metric} total={total} dimension={dimension} />
+                  <BreakdownTable
+                    key={dimension}
+                    rows={rows}
+                    metric={metric}
+                    total={total}
+                    dimension={dimension}
+                    childRows={childRows}
+                  />
                 </div>
               ) : (
                 <EmptyState compact title="Sin filas para esta dimensión" />

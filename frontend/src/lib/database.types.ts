@@ -403,6 +403,11 @@ export type Database = {
         Args: { p_period?: string; p_account_id?: string }
         Returns: { usage_date: string; unblended_cost: Numeric; net_amortized_cost: Numeric }[]
       }
+      /** Cruce servicio × proyecto del período (proyecto '(sin proyecto)' si no está asignado). */
+      cost_service_project: {
+        Args: { p_period?: string }
+        Returns: { service_code: string; project: string; unblended_cost: Numeric; net_amortized_cost: Numeric }[]
+      }
       /** JSONB: ver BurnRate en lib/api.ts. */
       live_burn_rate: { Args: { p_hours?: number }; Returns: Json }
     }

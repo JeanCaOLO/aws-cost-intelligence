@@ -105,6 +105,28 @@ export async function fetchCostSummary(period?: string | null): Promise<CostSumm
   }
 }
 
+export interface ServiceProjectCost {
+  service_code: string
+  project: string
+  unblended_cost: number
+  net_amortized_cost: number
+}
+
+/** Cruce servicio × proyecto del período, para los desgloses jerárquicos. */
+export async function fetchCostServiceProject(period?: string | null): Promise<ServiceProjectCost[]> {
+  const { data, error } = await supabase.rpc('cost_service_project', period ? { p_period: period } : {})
+  if (error) fail('No se pudo cargar el desglose servicio × proyecto', error)
+  return asArray(data as Json).map((raw) => {
+    const row = asObject(raw)
+    return {
+      service_code: str(row.service_code, '(sin servicio)'),
+      project: str(row.project, '(sin proyecto)'),
+      unblended_cost: num(row.unblended_cost),
+      net_amortized_cost: num(row.net_amortized_cost),
+    }
+  })
+}
+
 export interface DailyCost {
   usage_date: string
   unblended_cost: number
