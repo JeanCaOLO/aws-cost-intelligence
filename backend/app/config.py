@@ -20,6 +20,9 @@ class Settings(BaseSettings):
 
     # CUR 2.0 (Data Exports) en el bucket del Data Lake de finops-tooling
     cur_bucket: str = ""
+    # true = el scheduler carga costos (Cost Explorer) e inventario de la cuenta de sus propias
+    # credenciales. Útil para arrancar con una sola cuenta (sandbox) antes de tener CUR y StackSet.
+    direct_account_sync: bool = False
     cur_prefix: str = "cur2/finops-cur2"
     # Etiqueta de costo (CUR 2.0: user_<tag>) que asigna cada línea a un proyecto
     project_tag_key: str = "user_project"

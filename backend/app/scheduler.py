@@ -5,6 +5,9 @@
     burn_rate       cada hora (minuto 5): recalcula la hora actual aunque no lleguen eventos
     org_sync        diario
     pricing_sync    semanal (Price List Bulk API)
+    ce_sync         diario, solo con FINOPS_DIRECT_ACCOUNT_SYNC=true: costos de Cost Explorer de la
+                    cuenta de las credenciales (arranque antes del CUR; no pisa periodos conciliados)
+    inventory_sync  cada 6 h, misma condición: inventario directo de esa cuenta
 
 Uso:  python -m app.scheduler
 """
@@ -54,15 +57,49 @@ def job_pricing_sync() -> None:
          [x.strip() for x in s.pricing_regions.split(",") if x.strip()])
 
 
-JOBS: list[tuple[str, timedelta, Callable[[], None]]] = [
-    ("burn_rate", timedelta(hours=1), job_burn_rate),
-    ("cur_etl", timedelta(hours=6), job_cur_etl),
-    ("org_sync", timedelta(days=1), job_org_sync),
-    ("pricing_sync", timedelta(days=7), job_pricing_sync),
-]
+def job_ce_sync() -> None:
+    from app.ingestion.cost_explorer_sync import sync
+
+    log.info("Cost Explorer -> %s", sync())
+
+
+def job_inventory_sync() -> None:
+    from app.ingestion.aws_inventory_sync import sync
+
+    log.info("Inventario -> %s", sync())
+
+
+def build_jobs() -> list[tuple[str, timedelta, Callable[[], None]]]:
+    from app.config import get_settings
+
+    jobs: list[tuple[str, timedelta, Callable[[], None]]] = []
+    if get_settings().direct_account_sync:
+        # Antes que burn_rate, para que la tasa se calcule sobre los costos recién cargados.
+        jobs += [("ce_sync", timedelta(days=1), job_ce_sync),
+                 ("inventory_sync", timedelta(hours=6), job_inventory_sync)]
+    s = get_settings()
+    jobs.append(("burn_rate", timedelta(hours=1), job_burn_rate))
+    # Un job sin su configuración fallaría en cada ciclo: se omite y se deja constancia en el log.
+    optional = [
+        ("cur_etl", timedelta(hours=6), job_cur_etl, _configured(s.cur_bucket)),
+        ("org_sync", timedelta(days=1), job_org_sync, _configured(s.org_reader_role_arn)),
+        ("pricing_sync", timedelta(days=7), job_pricing_sync, _configured(s.pricing_services)),
+    ]
+    for name, every, fn, enabled in optional:
+        if enabled:
+            jobs.append((name, every, fn))
+        else:
+            log.info("%s omitido: falta su configuración", name)
+    return jobs
+
+
+def _configured(value: str) -> bool:
+    """Vacío o con un marcador de plantilla (<...>) cuenta como no configurado."""
+    return bool(value.strip()) and "<" not in value
 
 
 def run_forever(tick_seconds: int = 60) -> None:
+    JOBS = build_jobs()
     next_run: dict[str, datetime] = {name: datetime.now(timezone.utc) for name, _, _ in JOBS}
     while True:
         now = datetime.now(timezone.utc)

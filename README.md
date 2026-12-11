@@ -60,7 +60,7 @@ SELECT id, 'admin' FROM auth.users WHERE email = '<correo>';
 # Backend (Python 3.12)
 cd backend
 py -3.12 -m venv .venv && .venv/Scripts/python -m pip install -r requirements-dev.txt
-.venv/Scripts/python -m pytest          # 45 pruebas; las de integración levantan PostgreSQL 16 embebido (pgserver)
+.venv/Scripts/python -m pytest          # 50 pruebas; las de integración levantan PostgreSQL 16 embebido (pgserver)
 cp .env.example .env                    # completar con los datos del proyecto Supabase
 .venv/Scripts/uvicorn app.main:app --reload
 
@@ -80,6 +80,23 @@ python -m app.ingestion.cur_duckdb_etl --period 2026-11                    # des
 python -m app.ingestion.cur_duckdb_etl --period 2026-11 --source "C:/cur/*.parquet"
 python -m app.ingestion.live_sqs_worker --once
 ```
+
+### Arranque rápido con una sola cuenta (sin CUR ni StackSet)
+
+Con credenciales de la cuenta (perfil AWS o variables de entorno) se puede poblar todo el dashboard
+al instante, sin esperar las 24 h de la primera entrega del CUR 2.0:
+
+```bash
+python -m app.ingestion.cost_explorer_sync --months 6     # costos diarios (Cost Explorer, USD 0.01 por página)
+python -m app.ingestion.aws_inventory_sync                # EC2, EBS, NAT, EIP, RDS/Aurora, Lambda, ELB, S3
+python -m app.ingestion.live_sqs_worker --recompute       # tasa por hora a partir del último día cargado
+```
+
+- Las filas de Cost Explorer llevan `operation = 'CostExplorer'`, se reemplazan en cada carga y **nunca**
+  pisan un periodo ya conciliado desde el CUR (`bill_reconciliation`): cuando llega el CUR, manda el CUR.
+- Solo se cargan días cerrados (el día en curso viene incompleto).
+- Con `FINOPS_DIRECT_ACCOUNT_SYNC=true` el scheduler las repite solo (costos diario, inventario cada 6 h).
+- No hay asignación por proyecto todavía (todo queda como *sin asignar*); la conciliación se llena con el CUR.
 
 ## Despliegue en AWS (orden)
 
