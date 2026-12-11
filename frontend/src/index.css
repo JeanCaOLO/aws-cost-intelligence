@@ -1,17 +1,88 @@
 @import "tailwindcss";
 
+/*
+ * Sistema visual OLO Logistics (mismos tokens que OLO Med / Suite OLO).
+ * Verde esmeralda OLO como marca, carbón para tipografía y superficies oscuras,
+ * lienzo gris verdoso como fondo de página y tarjetas blancas con sombra suave.
+ */
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Code", Menlo, Consolas, monospace;
+  /* Marca */
+  --color-marca: #00a887;        /* Verde esmeralda OLO (acentos, logotipo) */
+  --color-marca-600: #0b9975;    /* Variante corporativa */
+  --color-marca-700: #08785c;    /* Botones y texto sobre blanco (contraste AA) */
+  --color-marca-800: #065c47;
+  --color-marca-900: #04402f;
+  --color-marca-100: #ccefe6;
+  --color-marca-50: #ebf8f4;
+  --color-carbon: #1c1b1b;       /* Gris carbón de la tipografía OLO */
+  --color-carbon-800: #252424;
+  --color-carbon-700: #2f2e2e;
 
-  /* Series categóricas (orden fijo: azul, naranja) */
-  --color-series-1: #257de0;
-  --color-series-2: #f47230;
+  /* Superficies */
+  --color-fondo: #f8f9fa;        /* Fondo de bloques internos (tablas, resúmenes) */
+  --color-lienzo: #e9efec;       /* Fondo de la página */
+  --color-cabecera: #f3f7f5;     /* Encabezados de tabla y tarjeta */
+  --color-linea: #d5e0db;        /* Bordes de tarjetas */
+  --color-cebra: #f1f6f3;        /* Filas alternadas */
+  --color-cebra-hover: #e3f1eb;  /* Fila bajo el mouse */
+
+  /* Alerta */
+  --color-alerta: #dc3545;
+  --color-alerta-700: #b02a37;
+  --color-alerta-50: #fdecee;
+
+  /*
+   * Neutros: la escala slate de Tailwind re-entonada hacia el gris verdoso OLO
+   * para que textos, bordes y fondos neutros armonicen con el lienzo y la marca.
+   */
+  --color-slate-50: #f5f8f7;
+  --color-slate-100: #edf2f0;
+  --color-slate-200: #dde6e2;
+  --color-slate-300: #c3d0ca;
+  --color-slate-400: #8fa099;
+  --color-slate-500: #62726b;
+  --color-slate-600: #4a5852;
+  --color-slate-700: #38443f;
+  --color-slate-800: #27302c;
+  --color-slate-900: #1f2522;
+  --color-slate-950: #141917;
+
+  /*
+   * Series categóricas (orden fijo, nunca cíclico), ancladas en el verde OLO.
+   * Validadas con el validador dataviz (modo claro, superficie #fff): CVD adyacente
+   * ΔE ≥ 9.1, visión normal ≥ 17.9; las 3 primeras pasan también todos-los-pares.
+   */
+  --color-series-1: #08785c; /* verde OLO (marca-700) */
+  --color-series-2: #e76624; /* naranja */
+  --color-series-3: #257de0; /* azul */
+  --color-series-4: #f2a600; /* amarillo */
+  --color-series-5: #6a4ce2; /* violeta */
+  --color-series-6: #ee7fac; /* magenta */
+  --color-series-7: #a05195; /* ciruela */
+  --color-series-8: #ec4647; /* rojo */
 
   /* Estados reservados: siempre acompañados de icono + texto */
   --color-status-good: #0aac23;
   --color-status-warning: #fbb315;
   --color-status-critical: #dc3c3d;
+
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Code", Menlo, Consolas, monospace;
+
+  --shadow-suave: 0 1px 2px rgb(16 40 30 / 0.06), 0 8px 24px -10px rgb(16 40 30 / 0.18);
+  --shadow-realzada: 0 2px 4px rgb(16 24 40 / 0.06), 0 12px 32px -8px rgb(16 24 40 / 0.18);
+
+  --animate-aparecer: aparecer 0.2s ease-out;
+  --animate-deslizar: deslizar 0.22s ease-out;
+
+  @keyframes aparecer {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes deslizar {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(0); }
+  }
 }
 
 @layer base {
@@ -20,12 +91,61 @@
   #root {
     height: 100%;
   }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
   body {
-    @apply bg-slate-100 text-slate-900 antialiased;
-    font-feature-settings: "tnum" 1;
+    @apply bg-lienzo text-carbon antialiased;
+  }
+  ::selection {
+    background: var(--color-marca-100);
+    color: var(--color-marca-900);
+  }
+  /* Foco visible y consistente para navegación con teclado */
+  :focus-visible {
+    outline: 3px solid var(--color-marca-700);
+    outline-offset: 2px;
+  }
+  [tabindex="-1"]:focus-visible {
+    outline: none;
+  }
+  input[type="checkbox"] {
+    accent-color: var(--color-marca-700);
+  }
+  /* Alineación por defecto de cabeceras; las utilidades (text-right) la sobrescriben. */
+  th {
+    text-align: start;
   }
 }
 
+/* Cifras alineadas en columnas (tablas, ejes); los números grandes usan cifras proporcionales. */
 @utility tabular {
   font-variant-numeric: tabular-nums;
+}
+
+/* Tarjeta base OLO */
+@utility tarjeta {
+  @apply rounded-2xl border border-linea bg-white shadow-suave;
+}
+
+/* Barra de desplazamiento discreta en paneles con scroll propio */
+@utility scroll-fino {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-slate-300) transparent;
+}
+
+/* Patrón decorativo de cuadrados redondeados (eco del logotipo OLO) */
+@utility patron-olo {
+  background-image:
+    radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.09) 1px, transparent 0);
+  background-size: 22px 22px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

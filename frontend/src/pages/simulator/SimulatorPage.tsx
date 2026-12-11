@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { useAuth } from '../../auth/context'
 import { IconAlert, IconInfo, IconPlus, IconSave, IconSimulator } from '../../components/icons'
-import { Card, EmptyState, ErrorBanner, PageHeader, SkeletonRows } from '../../components/ui'
+import { Card, EmptyState, ErrorBanner, PageHeader, SkeletonRows, SuccessBanner } from '../../components/ui'
 import { fetchIsAdmin, type SavedScenario, type SavedScenarioItem } from '../../lib/api'
 import { fmtUsd, fmtUsdHourly } from '../../lib/format'
 import {
@@ -14,7 +14,7 @@ import {
   type EstimateResponse,
   type SimulatorService,
 } from '../../lib/simulator'
-import { btnPrimary, btnSecondary, inputCls, labelCls } from '../../lib/styles'
+import { btnChip, btnPrimary, btnSecondary, inputCls, labelCls } from '../../lib/styles'
 import { useAsync } from '../../lib/useAsync'
 import { ComponentEditor } from './ComponentEditor'
 import { EstimateItemList } from './EstimateItemList'
@@ -169,18 +169,19 @@ export default function SimulatorPage() {
     <>
       <div ref={editorTop} />
       <PageHeader
+        eyebrow="Planificación"
         title="Simulador de costos"
         subtitle="C_mensual = Σ(Qᵢ · Pᵢ) + C_fijos − D · BurnRate_hora = C_mensual / 730. Cada cifra trae su traza auditable."
       />
 
       {saveNotice && (
-        <div className="mb-4 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800" role="status">
-          {saveNotice}
+        <div className="mb-6">
+          <SuccessBanner>{saveNotice}</SuccessBanner>
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-5">
-        <div className="space-y-4 xl:col-span-3">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">
+        <div className="space-y-6 xl:col-span-3">
           <Card title="Parámetros del escenario">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div className="lg:col-span-2">
@@ -227,7 +228,7 @@ export default function SimulatorPage() {
                 />
               </div>
             </div>
-            <label className="mt-3 inline-flex items-center gap-2 text-sm text-slate-700">
+            <label className="mt-4 inline-flex cursor-pointer items-center gap-2.5 rounded-xl border border-linea bg-fondo px-3.5 py-2.5 text-sm font-medium text-slate-700">
               <input
                 type="checkbox"
                 className="h-4 w-4 rounded border-slate-300"
@@ -279,10 +280,10 @@ export default function SimulatorPage() {
                     />
                   ))
                 )}
-                <div className="flex flex-wrap items-center gap-2 border-t border-dashed border-slate-200 pt-3">
-                  <span className="text-xs font-medium text-slate-500">Agregar:</span>
+                <div className="flex flex-wrap items-center gap-2 border-t border-dashed border-slate-200 pt-4">
+                  <span className="mr-1 text-xs font-semibold text-slate-500">Agregar componente:</span>
                   {services.map((s) => (
-                    <button key={s.service_code} type="button" className={btnSecondary} onClick={() => addItem(s)} title={s.description}>
+                    <button key={s.service_code} type="button" className={btnChip} onClick={() => addItem(s)} title={s.description}>
                       <IconPlus size={14} /> {s.label}
                     </button>
                   ))}
@@ -293,7 +294,7 @@ export default function SimulatorPage() {
         </div>
 
         <div className="xl:col-span-2">
-          <div className="space-y-4 xl:sticky xl:top-4">
+          <div className="space-y-6 xl:sticky xl:top-6">
             <Card
               title="Resultado"
               subtitle={result ? `Región ${result.target_region}` : 'Calculado en el servidor con el catálogo de tarifas'}
@@ -321,7 +322,7 @@ export default function SimulatorPage() {
               </div>
 
               {showValidation && built.errors.length > 0 && (
-                <ul className="mt-3 space-y-1 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                <ul className="mt-3 list-inside list-disc space-y-1 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
                   {built.errors.map((e) => (
                     <li key={e}>{e}</li>
                   ))}
@@ -329,7 +330,7 @@ export default function SimulatorPage() {
               )}
 
               {saveOpen && (
-                <form onSubmit={onSave} className="mt-3 space-y-2.5 rounded-md border border-slate-200 bg-slate-50 p-3">
+                <form onSubmit={onSave} className="mt-4 space-y-3 rounded-xl border border-linea bg-fondo p-4">
                   <div>
                     <label htmlFor="sc-name" className={labelCls}>
                       Nombre *
@@ -398,25 +399,31 @@ export default function SimulatorPage() {
                     </p>
                   )}
                   <div className="grid grid-cols-2 gap-3">
-                    <div className="col-span-2 rounded-md bg-slate-900 px-4 py-3 text-white">
-                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Total mensual</div>
-                      <div className="text-2xl font-semibold tabular">{fmtUsd(result.total_monthly_usd)}</div>
-                      <div className="text-xs tabular text-slate-300">Burn rate {fmtUsdHourly(result.hourly_burn_usd)}/hora</div>
+                    <div className="relative col-span-2 overflow-hidden rounded-2xl bg-gradient-to-br from-marca-700 via-marca-800 to-carbon px-5 py-4 text-white shadow-realzada">
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute -top-8 -right-8 h-28 w-28 rounded-[1.75rem] border-[12px] border-white/5"
+                      />
+                      <div className="text-sm font-medium text-marca-100">Total mensual</div>
+                      <div className="mt-1 text-[32px] leading-tight font-bold tracking-tight">{fmtUsd(result.total_monthly_usd)}</div>
+                      <div className="mt-1 inline-flex rounded-full bg-white/10 px-2 py-0.5 text-xs font-semibold tabular ring-1 ring-white/20 ring-inset">
+                        Burn rate {fmtUsdHourly(result.hourly_burn_usd)}/hora
+                      </div>
                     </div>
-                    <div className="rounded-md border border-slate-200 px-3 py-2">
-                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Subtotal</div>
-                      <div className="text-base font-semibold tabular">{fmtUsd(result.subtotal_monthly_usd)}</div>
+                    <div className="rounded-xl border border-linea bg-fondo px-4 py-3">
+                      <div className="text-xs font-medium text-slate-500">Subtotal</div>
+                      <div className="mt-0.5 text-lg font-bold text-carbon">{fmtUsd(result.subtotal_monthly_usd)}</div>
                     </div>
-                    <div className="rounded-md border border-slate-200 px-3 py-2">
-                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Descuento EDP</div>
-                      <div className="text-base font-semibold tabular">
+                    <div className="rounded-xl border border-linea bg-fondo px-4 py-3">
+                      <div className="text-xs font-medium text-slate-500">Descuento EDP</div>
+                      <div className="mt-0.5 text-lg font-bold text-marca-700">
                         {result.edp_discount_usd > 0 ? `−${fmtUsd(result.edp_discount_usd)}` : fmtUsd(0)}
                       </div>
                     </div>
                   </div>
 
                   {referenceCount > 0 && (
-                    <div className="mt-3 flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
                       <IconAlert size={14} className="mt-0.5 shrink-0" />
                       <span>
                         {referenceCount} de {result.items.length} componente{result.items.length === 1 ? '' : 's'} usa
@@ -436,7 +443,7 @@ export default function SimulatorPage() {
                 </div>
               ) : (
                 !calcError && (
-                  <p className="mt-4 rounded-md border border-dashed border-slate-200 px-3 py-6 text-center text-xs text-slate-500">
+                  <p className="mt-4 rounded-xl border border-dashed border-marca-600/30 bg-marca-50/40 px-4 py-8 text-center text-sm leading-relaxed text-slate-500">
                     Configura los componentes y pulsa <strong>Calcular</strong> para ver el costo mensual, el burn rate por hora y la
                     traza de cada fórmula.
                   </p>

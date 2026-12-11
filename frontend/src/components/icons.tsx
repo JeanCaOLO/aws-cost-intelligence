@@ -55,3 +55,14 @@ export const IconInfo = (p: IconProps) =>
   base(p, <><circle cx="12" cy="12" r="10" /><path d="M12 16v-4M12 8h.01" /></>)
 export const IconSave = (p: IconProps) =>
   base(p, <><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z" /><path d="M17 21v-8H7v8M7 3v5h8" /></>)
+export const IconMenu = (p: IconProps) => base(p, <><path d="M4 6h16" /><path d="M4 12h16" /><path d="M4 18h16" /></>)
+export const IconSearch = (p: IconProps) => base(p, <><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>)
+export const IconArrowRight = (p: IconProps) => base(p, <><path d="M5 12h14" /><path d="m13 6 6 6-6 6" /></>)
+export const IconTrendUp = (p: IconProps) => base(p, <><path d="m22 7-8.5 8.5-5-5L2 17" /><path d="M16 7h6v6" /></>)
+export const IconTrendDown = (p: IconProps) => base(p, <><path d="m22 17-8.5-8.5-5 5L2 7" /><path d="M16 17h6v-6" /></>)
+export const IconClock = (p: IconProps) => base(p, <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>)
+export const IconWallet = (p: IconProps) =>
+  base(p, <><path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" /><path d="M16 14h.01" /></>)
+export const IconShield = (p: IconProps) =>
+  base(p, <><path d="M12 22s8-3.5 8-10V5l-8-3-8 3v7c0 6.5 8 10 8 10Z" /><path d="m9 12 2 2 4-4" /></>)
+export const IconActivity = (p: IconProps) => base(p, <path d="M22 12h-4l-3 9L9 3l-3 9H2" />)

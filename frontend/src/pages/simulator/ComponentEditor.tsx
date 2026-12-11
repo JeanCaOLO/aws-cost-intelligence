@@ -26,9 +26,9 @@ export function ComponentEditor({
   const id = (name: string) => `${item.key}-${name}`
 
   return (
-    <div className="rounded-md border border-slate-200 bg-white">
-      <div className="flex flex-wrap items-end gap-3 border-b border-slate-100 px-3 py-2.5">
-        <span className="mb-1.5 flex h-5 w-5 items-center justify-center rounded bg-slate-900 text-[11px] font-semibold text-white">
+    <div className="overflow-hidden rounded-xl border border-linea bg-white shadow-xs transition-shadow hover:shadow-suave">
+      <div className="flex flex-wrap items-end gap-3 border-b border-slate-100 bg-fondo px-4 py-3">
+        <span className="mb-2 flex h-6 w-6 items-center justify-center rounded-lg bg-marca-700 text-[11px] font-bold text-white">
           {index + 1}
         </span>
         <div className="w-60">
@@ -63,7 +63,7 @@ export function ComponentEditor({
       </div>
 
       {service ? (
-        <div className="px-3 py-3">
+        <div className="px-4 py-4">
           {service.description && <p className="mb-2 text-xs text-slate-500">{service.description}</p>}
           <div className="grid grid-cols-1 gap-x-3 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-3">
             {service.inputs.map((spec) => {
@@ -125,7 +125,7 @@ export function ComponentEditor({
                       inputMode="decimal"
                       step="any"
                       min={spec.min}
-                      className={`${inputCls} tabular ${error ? 'border-red-400 focus:border-red-500 focus:ring-red-500/20' : ''}`}
+                      className={`${inputCls} tabular ${error ? 'border-alerta! focus:border-alerta! focus:ring-alerta/20!' : ''}`}
                       value={typeof value === 'string' ? value : ''}
                       onChange={(e) => setValue(e.target.value)}
                       aria-invalid={Boolean(error)}
@@ -133,7 +133,7 @@ export function ComponentEditor({
                     />
                   )}
                   {(error || spec.help) && (
-                    <p id={describedBy} className={`mt-0.5 text-[11px] ${error ? 'text-red-600' : 'text-slate-400'}`}>
+                    <p id={describedBy} className={`mt-1 text-[11px] ${error ? 'font-medium text-alerta-700' : 'text-slate-400'}`}>
                       {error ?? spec.help}
                     </p>
                   )}
@@ -148,7 +148,7 @@ export function ComponentEditor({
           )}
         </div>
       ) : (
-        <p className="px-3 py-3 text-xs text-amber-700">
+        <p className="px-4 py-3 text-xs text-amber-700">
           El servicio {item.service_code} no está disponible en la API del simulador. Cámbialo o quita el componente.
         </p>
       )}

@@ -1,11 +1,11 @@
 import { Fragment, useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
-import { IconChevron } from '../components/icons'
-import { Badge, Card, EmptyState, ErrorBanner, PageHeader, RefreshButton, SkeletonRows } from '../components/ui'
+import { IconChevron, IconSearch } from '../components/icons'
+import { Badge, Card, EmptyState, ErrorBanner, FilterBar, PageHeader, RefreshButton, SkeletonRows } from '../components/ui'
 import { fetchAccounts, fetchInventory, fetchInventoryFacets, INVENTORY_LIMIT, type InventoryResource } from '../lib/api'
 import type { Json } from '../lib/database.types'
 import { fmtDateTime, fmtRelative } from '../lib/format'
-import { btnSecondary, inputCls, labelCls, tdCls, thCls } from '../lib/styles'
+import { btnPrimary, btnGhost, inputCls, labelCls, tableCls, tableWrapCls, tdCls, thCls } from '../lib/styles'
 import { useAsync } from '../lib/useAsync'
 
 const RUNNING = new Set(['running', 'available', 'active', 'in-use', 'enabled'])
@@ -30,7 +30,7 @@ function JsonBlock({ title, value }: { title: string; value: Json }) {
       {empty ? (
         <div className="text-xs text-slate-400">Sin datos</div>
       ) : (
-        <pre className="max-h-56 overflow-auto rounded bg-slate-900 p-2 font-mono text-[11px] leading-relaxed text-slate-100">
+        <pre className="scroll-fino max-h-56 overflow-auto rounded-xl bg-carbon p-3 font-mono text-[11px] leading-relaxed text-marca-100 ring-1 ring-black/5">
           {JSON.stringify(value, null, 2)}
         </pre>
       )}
@@ -38,24 +38,34 @@ function JsonBlock({ title, value }: { title: string; value: Json }) {
   )
 }
 
-function ResourceRow({ r, accountName }: { r: InventoryResource; accountName?: string }) {
+function ResourceRow({ r, accountName, zebra }: { r: InventoryResource; accountName?: string; zebra?: boolean }) {
   const [open, setOpen] = useState(false)
   const tags = tagEntries(r.tags)
   return (
     <Fragment>
-      <tr className="cursor-pointer hover:bg-slate-50" onClick={() => setOpen((o) => !o)}>
+      <tr
+        className={`cursor-pointer transition-colors hover:bg-cebra-hover ${open ? 'bg-marca-50/70' : zebra ? 'bg-cebra/70' : ''}`}
+        onClick={() => setOpen((o) => !o)}
+      >
         <td className={`${tdCls} w-6 pr-0`}>
-          <button type="button" aria-expanded={open} aria-label={open ? 'Contraer' : 'Expandir'} className="text-slate-400">
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label={open ? 'Contraer' : 'Expandir'}
+            className={`flex h-6 w-6 items-center justify-center rounded-md transition-colors ${open ? 'bg-marca-700 text-white' : 'text-slate-400 hover:bg-slate-100'}`}
+          >
             <IconChevron size={14} className={`transition-transform ${open ? 'rotate-90' : ''}`} />
           </button>
         </td>
         <td className={`${tdCls} max-w-72`}>
-          <div className="truncate font-mono text-xs font-medium text-slate-900" title={r.resource_id}>
+          <div className="truncate font-mono text-xs font-semibold text-carbon" title={r.resource_id}>
             {r.resource_id}
           </div>
           <div className="truncate text-[11px] text-slate-400">{r.resource_type}</div>
         </td>
-        <td className={tdCls}>{r.service_code}</td>
+        <td className={tdCls}>
+          <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-700">{r.service_code}</span>
+        </td>
         <td className={tdCls}>
           <div>{accountName ?? r.account_id ?? '—'}</div>
           <div className="text-[11px] text-slate-400">{r.region}</div>
@@ -65,13 +75,13 @@ function ResourceRow({ r, accountName }: { r: InventoryResource; accountName?: s
         </td>
         <td className={`${tdCls} max-w-64`}>
           {tags.length === 0 ? (
-            <span className="text-xs text-amber-700" title="Recurso sin etiquetas: no se puede asignar a un proyecto">
+            <Badge tone="warn" title="Recurso sin etiquetas: no se puede asignar a un proyecto">
               Sin tags
-            </span>
+            </Badge>
           ) : (
             <div className="flex flex-wrap gap-1">
               {tags.slice(0, 3).map(([k, v]) => (
-                <span key={k} className="max-w-40 truncate rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600" title={`${k}=${v}`}>
+                <span key={k} className="max-w-40 truncate rounded-md bg-marca-50 px-1.5 py-0.5 text-[11px] text-marca-800 ring-1 ring-marca-100 ring-inset" title={`${k}=${v}`}>
                   {k}={v}
                 </span>
               ))}
@@ -84,9 +94,9 @@ function ResourceRow({ r, accountName }: { r: InventoryResource; accountName?: s
         </td>
       </tr>
       {open && (
-        <tr className="bg-slate-50">
-          <td />
-          <td colSpan={6} className="px-3 py-3">
+        <tr className="bg-marca-50/40">
+          <td className="border-b border-slate-100" />
+          <td colSpan={6} className="border-b border-slate-100 px-4 py-4">
             <div className="mb-2 break-all font-mono text-[11px] text-slate-500">{r.resource_arn}</div>
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
               <JsonBlock title="Configuración" value={r.config} />
@@ -142,6 +152,7 @@ export default function InventoryPage() {
   return (
     <>
       <PageHeader
+        eyebrow="Recursos vivos"
         title="Inventario"
         subtitle="Recursos vivos detectados por Resource Explorer, EventBridge y las APIs Describe."
         actions={
@@ -155,10 +166,7 @@ export default function InventoryPage() {
         }
       />
 
-      <form
-        onSubmit={onSearch}
-        className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-xs"
-      >
+      <FilterBar as="form" onSubmit={onSearch}>
         <div className="w-56">
           <label htmlFor="f-account" className={labelCls}>
             Cuenta
@@ -204,22 +212,25 @@ export default function InventoryPage() {
           <label htmlFor="f-search" className={labelCls}>
             ID de recurso contiene
           </label>
-          <input
-            id="f-search"
-            type="search"
-            className={inputCls}
-            placeholder="i-0abc…, db-…, vol-…"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-          />
+          <div className="relative">
+            <IconSearch size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400" />
+            <input
+              id="f-search"
+              type="search"
+              className={`${inputCls} pl-9`}
+              placeholder="i-0abc…, db-…, vol-…"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+            />
+          </div>
         </div>
-        <button type="submit" className={btnSecondary}>
+        <button type="submit" className={btnPrimary}>
           Buscar
         </button>
         {filtered && (
           <button
             type="button"
-            className="text-xs font-medium text-slate-500 hover:text-slate-800"
+            className={`${btnGhost} min-h-10`}
             onClick={() => {
               setSearchInput('')
               setParams(new URLSearchParams(), { replace: true })
@@ -228,7 +239,7 @@ export default function InventoryPage() {
             Limpiar filtros
           </button>
         )}
-      </form>
+      </FilterBar>
 
       {inventory.error && (
         <div className="mb-4">
@@ -261,8 +272,8 @@ export default function InventoryPage() {
             />
           )
         ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-100">
+          <div className={tableWrapCls}>
+            <table className={tableCls}>
               <thead>
                 <tr>
                   <th className={thCls} />
@@ -274,9 +285,14 @@ export default function InventoryPage() {
                   <th className={thCls}>Última vez visto</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-50">
-                {rows.map((r) => (
-                  <ResourceRow key={r.id} r={r} accountName={r.account_id ? accountNames.get(r.account_id) : undefined} />
+              <tbody>
+                {rows.map((r, i) => (
+                  <ResourceRow
+                    key={r.id}
+                    r={r}
+                    zebra={i % 2 === 1}
+                    accountName={r.account_id ? accountNames.get(r.account_id) : undefined}
+                  />
                 ))}
               </tbody>
             </table>

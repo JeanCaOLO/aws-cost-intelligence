@@ -87,3 +87,44 @@ export function fmtRelative(value: string | null | undefined): string {
   if (diff < 86400) return `hace ${Math.floor(diff / 3600)} h`
   return fmtDateTime(value)
 }
+
+/**
+ * Nombres de servicio de AWS Cost Explorer / CUR suelen ser largos
+ * ("Amazon Elastic Compute Cloud - Compute"). Devuelve una versión corta para ejes,
+ * leyendas y listas; el nombre completo debe ir siempre en el `title`.
+ */
+const SERVICE_ABBREVIATIONS: [RegExp, string][] = [
+  [/^Amazon Elastic Compute Cloud\b/i, 'EC2'],
+  [/^Amazon EC2 Container Registry \(ECR\)$/i, 'ECR'],
+  [/^Amazon Elastic Container Registry\b/i, 'ECR'],
+  [/^Amazon Elastic Container Service for Kubernetes$/i, 'EKS'],
+  [/^Amazon Elastic Kubernetes Service$/i, 'EKS'],
+  [/^Amazon Elastic Container Service$/i, 'ECS'],
+  [/^Amazon Relational Database Service$/i, 'RDS'],
+  [/^Amazon Simple Storage Service$/i, 'S3'],
+  [/^Amazon Simple Queue Service$/i, 'SQS'],
+  [/^Amazon Simple Notification Service$/i, 'SNS'],
+  [/^Amazon Simple Email Service$/i, 'SES'],
+  [/^Amazon Virtual Private Cloud$/i, 'VPC'],
+  [/^Amazon Elastic File System$/i, 'EFS'],
+  [/^Amazon Elastic Load Balancing$/i, 'ELB'],
+  [/^Elastic Load Balancing\b/i, 'ELB'],
+  [/^Amazon Elastic Block Store$/i, 'EBS'],
+  [/^Amazon ElastiCache$/i, 'ElastiCache'],
+  [/^Amazon CloudFront$/i, 'CloudFront'],
+  [/^AmazonCloudWatch$/i, 'CloudWatch'],
+  [/^AWS Key Management Service$/i, 'KMS'],
+  [/^AWS Identity and Access Management\b/i, 'IAM'],
+  [/^AWS Database Migration Service$/i, 'DMS'],
+  [/^Amazon API Gateway$/i, 'API Gateway'],
+  [/^AWS Systems Manager$/i, 'Systems Manager'],
+]
+
+export function shortServiceName(name: string | null | undefined): string {
+  if (!name) return '—'
+  const trimmed = name.trim()
+  for (const [re, short] of SERVICE_ABBREVIATIONS) {
+    if (re.test(trimmed)) return trimmed.replace(re, short)
+  }
+  return trimmed.replace(/^(Amazon|AWS)\s+/i, '')
+}

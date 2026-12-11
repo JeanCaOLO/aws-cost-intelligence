@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
-import { Badge, Card, EmptyState, ErrorBanner, PageHeader, RefreshButton, SkeletonRows } from '../components/ui'
+import { IconAccounts, IconCheck, IconCosts, IconSearch } from '../components/icons'
+import { Badge, Card, EmptyState, ErrorBanner, Kpi, PageHeader, RefreshButton, SkeletonRows } from '../components/ui'
 import { fetchAccounts, fetchCostSummary } from '../lib/api'
 import { fmtPeriod, fmtRelative, fmtUsd } from '../lib/format'
-import { inputCls, tdCls, tdNum, thCls } from '../lib/styles'
+import { inputSmCls, tableCls, tableWrapCls, tdCls, tdNum, thCls, trCls } from '../lib/styles'
 import { useAsync } from '../lib/useAsync'
 
 const ENV_TONE: Record<string, 'good' | 'warn' | 'info' | 'neutral'> = {
@@ -36,10 +37,12 @@ export default function AccountsPage() {
   const total = accounts.data?.length ?? 0
   const active = accounts.data?.filter((a) => a.is_active !== false).length ?? 0
   const period = summary.data?.billing_period
+  const accountsWithCost = (accounts.data ?? []).filter((a) => costByAccount.has(a.account_id)).length
 
   return (
     <>
       <PageHeader
+        eyebrow="AWS Organization"
         title="Cuentas"
         subtitle={
           total
@@ -61,19 +64,40 @@ export default function AccountsPage() {
           <ErrorBanner error={accounts.error} onRetry={accounts.reload} />
         </div>
       )}
+      {total > 0 && (
+        <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <Kpi icon={<IconAccounts size={18} />} label="Cuentas registradas" value={total} hint="Miembros de la organización" />
+          <Kpi
+            icon={<IconCheck size={18} />}
+            label="Cuentas activas"
+            value={active}
+            hint={total - active > 0 ? `${total - active} inactivas` : 'Todas activas'}
+          />
+          <Kpi
+            icon={<IconCosts size={18} />}
+            label="Con costo en el período"
+            value={summary.data ? accountsWithCost : '—'}
+            hint={period ? fmtPeriod(period) : 'Sin períodos cargados'}
+            loading={summary.loading && !summary.data}
+          />
+        </div>
+      )}
       <Card
         bodyClassName="p-0"
         title="Cuentas registradas"
         subtitle={period ? `Costo unblended de ${fmtPeriod(period)}` : undefined}
         actions={
-          <input
-            type="search"
-            placeholder="Buscar cuenta, correo, entorno…"
-            aria-label="Buscar cuentas"
-            className={`${inputCls} w-64 py-1 text-xs`}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
+          <div className="relative">
+            <IconSearch size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              placeholder="Buscar cuenta, correo, entorno…"
+              aria-label="Buscar cuentas"
+              className={`${inputSmCls} w-64 max-w-full pl-8`}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
         }
       >
         {accounts.loading && !accounts.data ? (
@@ -88,8 +112,8 @@ export default function AccountsPage() {
         ) : rows.length === 0 ? (
           <EmptyState compact title="Ninguna cuenta coincide con la búsqueda" />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-100">
+          <div className={tableWrapCls}>
+            <table className={tableCls}>
               <thead>
                 <tr>
                   <th className={thCls}>Cuenta</th>
@@ -101,11 +125,11 @@ export default function AccountsPage() {
                   <th className={`${thCls} text-right`}>Costo del período</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-50">
+              <tbody>
                 {rows.map((a) => (
-                  <tr key={a.account_id} className="hover:bg-slate-50">
+                  <tr key={a.account_id} className={trCls}>
                     <td className={tdCls}>
-                      <div className="font-medium text-slate-900">{a.account_name}</div>
+                      <div className="font-semibold text-carbon">{a.account_name}</div>
                       <div className="font-mono text-[11px] text-slate-400">
                         {a.account_id}
                         {a.email ? ` · ${a.email}` : ''}
@@ -122,7 +146,7 @@ export default function AccountsPage() {
                       {a.role_arn}
                     </td>
                     <td className={tdCls}>{fmtRelative(a.last_synced_at)}</td>
-                    <td className={tdNum}>
+                    <td className={`${tdNum} font-semibold text-carbon`}>
                       {costByAccount.has(a.account_id) ? fmtUsd(costByAccount.get(a.account_id)) : <span className="text-slate-400">—</span>}
                     </td>
                   </tr>

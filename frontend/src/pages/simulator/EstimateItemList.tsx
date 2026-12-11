@@ -25,7 +25,7 @@ export function EstimateItemList({
     })
 
   return (
-    <ul className="divide-y divide-slate-100 rounded-md border border-slate-200">
+    <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-linea bg-white">
       {items.map((item, i) => {
         const isOpen = open.has(i)
         const reference = usesReferencePrices(item.formula_trace)
@@ -35,12 +35,12 @@ export function EstimateItemList({
               type="button"
               onClick={() => toggle(i)}
               aria-expanded={isOpen}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-slate-50"
+              className="flex w-full items-center gap-2 px-3 py-2.5 text-left transition-colors hover:bg-cebra-hover"
             >
               <IconChevron size={14} className={`shrink-0 text-slate-400 transition-transform ${isOpen ? 'rotate-90' : ''}`} />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  <span className="truncate text-sm font-medium text-slate-900">{item.component_name}</span>
+                  <span className="truncate text-sm font-semibold text-carbon">{item.component_name}</span>
                   {reference && (
                     <Badge tone="warn" title="Al menos una tarifa es de referencia, no del catálogo oficial">
                       <IconAlert size={11} /> Referencia
@@ -50,12 +50,12 @@ export function EstimateItemList({
                 <div className="text-[11px] text-slate-500">{serviceLabels.get(item.service_code) ?? item.service_code}</div>
               </div>
               <div className="text-right">
-                <div className="text-sm font-semibold tabular text-slate-900">{fmtUsd(item.monthly_cost_usd)}</div>
+                <div className="text-sm font-semibold tabular text-carbon">{fmtUsd(item.monthly_cost_usd)}</div>
                 <div className="text-[11px] tabular text-slate-400">{subtotal > 0 ? fmtPct(item.monthly_cost_usd / subtotal) : '—'}</div>
               </div>
             </button>
             {isOpen && (
-              <div className="border-t border-slate-100 bg-slate-50/60 px-3 py-3">
+              <div className="border-t border-slate-100 bg-fondo px-3 py-3">
                 <FormulaTraceView trace={item.formula_trace} />
               </div>
             )}

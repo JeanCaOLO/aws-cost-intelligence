@@ -10,7 +10,7 @@ import {
 } from '../../lib/api'
 import { fmtDateTime, fmtNumber, fmtUsd, fmtUsdHourly } from '../../lib/format'
 import { normalizeTrace, usesReferencePrices, type EstimateItem } from '../../lib/simulator'
-import { btnDanger, btnGhost, btnSecondary, tdCls, tdNum, thCls } from '../../lib/styles'
+import { btnDanger, btnGhost, btnSecondary, tableCls, tableWrapCls, tdCls, tdNum, thCls, trCls } from '../../lib/styles'
 import { useAsync } from '../../lib/useAsync'
 import { EstimateItemList } from './EstimateItemList'
 
@@ -64,10 +64,10 @@ function ScenarioDetail({
   }
 
   return (
-    <div className="border-t border-slate-200 bg-slate-50/70 p-4">
+    <div className="border-t border-linea bg-fondo p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-slate-900">{scenario.name}</h3>
+          <h3 className="text-base font-bold tracking-tight text-carbon">{scenario.name}</h3>
           {scenario.description && <p className="mt-0.5 max-w-3xl text-xs text-slate-600">{scenario.description}</p>}
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
             <span>
@@ -81,16 +81,16 @@ function ScenarioDetail({
           {drivers.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1">
               {drivers.map(([k, v]) => (
-                <span key={k} className="rounded bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-800 ring-1 ring-blue-200 ring-inset">
+                <span key={k} className="rounded-md bg-marca-50 px-1.5 py-0.5 text-[11px] text-marca-800 ring-1 ring-marca-100 ring-inset">
                   {k}: {typeof v === 'object' ? JSON.stringify(v) : String(v)}
                 </span>
               ))}
             </div>
           )}
         </div>
-        <div className="text-right">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Total mensual</div>
-          <div className="text-xl font-semibold tabular text-slate-900">{fmtUsd(scenario.total_monthly_usd)}</div>
+        <div className="rounded-xl border border-linea bg-white px-4 py-3 text-right shadow-suave">
+          <div className="text-xs font-medium text-slate-500">Total mensual</div>
+          <div className="text-2xl font-bold tracking-tight text-carbon">{fmtUsd(scenario.total_monthly_usd)}</div>
           <div className="text-xs tabular text-slate-500">{fmtUsdHourly(scenario.total_monthly_usd / HOURS_PER_MONTH)}/h</div>
         </div>
       </div>
@@ -106,7 +106,7 @@ function ScenarioDetail({
           Cargar en el editor
         </button>
         {canDelete && (
-          <button type="button" className={`${btnDanger} border border-red-200`} onClick={onDelete} disabled={deleting}>
+          <button type="button" className={`${btnDanger} border border-alerta/20`} onClick={onDelete} disabled={deleting}>
             <IconTrash size={14} /> {deleting ? 'Eliminando…' : 'Eliminar'}
           </button>
         )}
@@ -192,8 +192,8 @@ export function ScenarioList({
           description="Calcula un escenario y pulsa “Guardar escenario” para conservarlo con su traza auditable y compararlo más tarde."
         />
       ) : (
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-100">
+        <div className={tableWrapCls}>
+          <table className={tableCls}>
             <thead>
               <tr>
                 <th className={thCls}>Nombre</th>
@@ -204,15 +204,15 @@ export function ScenarioList({
                 <th className={thCls} />
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-50">
+            <tbody>
               {rows.map((s) => {
                 const isSelected = s.id === selectedId
                 const mine = currentUserId !== null && s.created_by === currentUserId
                 return (
-                  <tr key={s.id} className={isSelected ? 'bg-blue-50/60' : 'hover:bg-slate-50'}>
+                  <tr key={s.id} className={isSelected ? 'bg-marca-50 shadow-[inset_3px_0_0_var(--color-marca)]' : trCls}>
                     <td className={`${tdCls} max-w-80`}>
                       <div className="flex items-center gap-2">
-                        <span className="truncate font-medium text-slate-900" title={s.name}>
+                        <span className="truncate font-semibold text-carbon" title={s.name}>
                           {s.name}
                         </span>
                         {mine && <Badge tone="info">Mío</Badge>}
@@ -224,7 +224,7 @@ export function ScenarioList({
                       SP {fmtNumber(s.discount_profile.savings_plan_pct)}% · EDP {fmtNumber(s.discount_profile.edp_pct)}%
                       {s.discount_profile.free_tier ? ' · free tier' : ''}
                     </td>
-                    <td className={`${tdNum} font-medium`}>{fmtUsd(s.total_monthly_usd)}</td>
+                    <td className={`${tdNum} font-semibold text-carbon`}>{fmtUsd(s.total_monthly_usd)}</td>
                     <td className={tdCls}>{fmtDateTime(s.created_at)}</td>
                     <td className={`${tdCls} text-right`}>
                       <button type="button" className={btnGhost} onClick={() => onSelect(isSelected ? null : s.id)}>

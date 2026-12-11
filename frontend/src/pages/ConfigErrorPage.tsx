@@ -5,9 +5,9 @@ export function ConfigErrorPage({ missing, secretKey }: { missing: string[]; sec
   return (
     <FullScreenMessage wide>
       <div className="flex items-start gap-3">
-        <IconAlert size={20} className="mt-0.5 shrink-0 text-red-600" />
+        <IconAlert size={20} className="mt-1 shrink-0 text-alerta" />
         <div>
-          <h1 className="text-base font-semibold text-slate-900">Configuración incompleta</h1>
+          <h1 className="text-xl font-bold tracking-tight text-carbon">Configuración incompleta</h1>
           {secretKey ? (
             <p className="mt-1 text-sm text-slate-600">
               <span className="font-mono">VITE_SUPABASE_PUBLISHABLE_KEY</span> contiene una clave secreta (service_role).

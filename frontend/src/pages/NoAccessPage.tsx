@@ -12,11 +12,11 @@ export function NoAccessPage() {
   return (
     <FullScreenMessage wide>
       <div className="flex items-start gap-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-50 text-amber-700 ring-1 ring-amber-200 ring-inset">
           <IconLock size={18} />
         </div>
         <div className="min-w-0">
-          <h1 className="text-base font-semibold text-slate-900">
+          <h1 className="text-xl font-bold tracking-tight text-carbon">
             {failed ? 'No se pudo verificar tu acceso' : 'Sin acceso a la plataforma FinOps'}
           </h1>
           {failed ? (
@@ -28,7 +28,7 @@ export function NoAccessPage() {
               Tu usuario no tiene acceso a la plataforma FinOps; pide a un administrador que te agregue.
             </p>
           )}
-          <dl className="mt-4 rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600">
+          <dl className="mt-4 rounded-xl border border-linea bg-fondo px-3.5 py-2.5 text-xs text-slate-600">
             <div className="flex gap-2">
               <dt className="font-medium">Usuario:</dt>
               <dd className="truncate">{user?.email}</dd>

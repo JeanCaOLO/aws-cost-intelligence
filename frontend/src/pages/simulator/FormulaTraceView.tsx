@@ -2,7 +2,7 @@ import { IconAlert, IconCheck } from '../../components/icons'
 import { Badge } from '../../components/ui'
 import { fmtNumber, fmtPrice } from '../../lib/format'
 import type { FormulaTrace, PriceSource } from '../../lib/simulator'
-import { tdCls, thCls } from '../../lib/styles'
+import { tableCls, tdCls, thCls, trCls } from '../../lib/styles'
 
 export function PriceSourceBadge({ source }: { source: PriceSource }) {
   if (source === 'pricing_catalog_cache') {
@@ -58,9 +58,9 @@ export function FormulaTraceView({ trace }: { trace: FormulaTrace }) {
         {trace.prices.length === 0 ? (
           <div className="text-xs text-slate-400">El cálculo no consultó tarifas.</div>
         ) : (
-          <div className="overflow-x-auto rounded border border-slate-200">
-            <table className="min-w-full divide-y divide-slate-100">
-              <thead className="bg-slate-50">
+          <div className="scroll-fino overflow-x-auto rounded-xl border border-linea">
+            <table className={`${tableCls} bg-white`}>
+              <thead>
                 <tr>
                   <th className={thCls}>Clave</th>
                   <th className={`${thCls} text-right`}>Precio USD</th>
@@ -69,9 +69,9 @@ export function FormulaTraceView({ trace }: { trace: FormulaTrace }) {
                   <th className={thCls}>Rate code</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-50 bg-white">
+              <tbody>
                 {trace.prices.map((p) => (
-                  <tr key={p.key} className={p.source === 'reference_default' ? 'bg-amber-50/60' : undefined}>
+                  <tr key={p.key} className={p.source === 'reference_default' ? 'bg-amber-50/60' : trCls}>
                     <td className={`${tdCls} font-mono text-xs`}>{p.key}</td>
                     <td className={`${tdCls} text-right font-mono text-xs tabular`}>{fmtPrice(p.price)}</td>
                     <td className={`${tdCls} text-xs`}>{p.unit}</td>
@@ -91,11 +91,11 @@ export function FormulaTraceView({ trace }: { trace: FormulaTrace }) {
 
       <div>
         <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Pasos del cálculo</div>
-        <ol className="divide-y divide-slate-100 rounded border border-slate-200 bg-white">
+        <ol className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-linea bg-white">
           {trace.steps.map((s, i) => {
             const last = i === trace.steps.length - 1
             return (
-              <li key={`${s.label}-${i}`} className={`flex items-start gap-3 px-3 py-1.5 ${last ? 'bg-slate-50' : ''}`}>
+              <li key={`${s.label}-${i}`} className={`flex items-start gap-3 px-3 py-2 ${last ? 'bg-marca-50' : ''}`}>
                 <span className="w-5 shrink-0 text-right text-[11px] text-slate-400 tabular">{i + 1}</span>
                 <div className="min-w-0 flex-1">
                   <div className={`text-xs ${last ? 'font-semibold text-slate-900' : 'text-slate-700'}`}>{s.label}</div>

@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react'
 import {
+  Area,
+  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
   Legend,
-  Line,
-  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -16,8 +16,12 @@ import type { BurnRatePoint, DailyCost } from '../lib/api'
 import { METRIC_LABEL, SERIES_COLORS, type CostMetric } from '../lib/metrics'
 import { fmtDay, fmtHour, fmtPct, fmtUsd, fmtUsdCompact, fmtUsdHourly } from '../lib/format'
 
-const AXIS_TICK = { fontSize: 11, fill: '#64748b' }
-const GRID_STROKE = '#e2e8f0'
+/* Tinta y cromo de gráfico (tokens OLO): ejes y rejilla recesivos, líneas finas sólidas. */
+const SURFACE = '#ffffff'
+const INK_SECONDARY = '#62726b' // slate-500 re-entonado
+const GRID_STROKE = '#e6ece9' // un paso sobre la superficie
+const AXIS_STROKE = '#c3d0ca' // slate-300 re-entonado
+const AXIS_TICK = { fontSize: 11, fill: INK_SECONDARY, style: { fontVariantNumeric: 'tabular-nums' } }
 
 type Payload = TooltipContentProps<number, string>['payload']
 
@@ -36,15 +40,15 @@ function ChartTooltip({
 }) {
   if (!active || !payload?.length) return null
   return (
-    <div className="min-w-44 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs shadow-lg">
-      <div className="mb-1 font-medium text-slate-800">{title}</div>
+    <div className="min-w-52 rounded-xl border border-linea bg-white/95 px-3.5 py-2.5 text-xs shadow-realzada backdrop-blur">
+      <div className="mb-1.5 font-semibold text-carbon">{title}</div>
       {payload.map((entry) => (
-        <div key={String(entry.dataKey)} className="flex items-center justify-between gap-4 py-0.5">
-          <span className="flex items-center gap-1.5 text-slate-600">
-            <span className="h-2 w-2 rounded-sm" style={{ background: entry.color }} />
-            {entry.name}
+        <div key={String(entry.dataKey)} className="flex items-center justify-between gap-6 py-0.5">
+          <span className="flex min-w-0 items-center gap-2 text-slate-600">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: entry.color }} />
+            <span className="truncate">{entry.name}</span>
           </span>
-          <span className="tabular font-medium text-slate-900">{format(Number(entry.value ?? 0))}</span>
+          <span className="tabular font-semibold text-carbon">{format(Number(entry.value ?? 0))}</span>
         </div>
       ))}
       {footer?.(payload)}
@@ -53,7 +57,7 @@ function ChartTooltip({
 }
 
 function LegendText(value: string) {
-  return <span className="text-xs text-slate-600">{value}</span>
+  return <span className="text-xs font-medium text-slate-600">{value}</span>
 }
 
 const METRIC_KEY: Record<CostMetric, keyof DailyCost> = {
@@ -61,42 +65,62 @@ const METRIC_KEY: Record<CostMetric, keyof DailyCost> = {
   net_amortized: 'net_amortized_cost',
 }
 
-/** Costo diario: una línea por métrica (máx. 2, mismo eje en USD). */
+/** El color sigue a la métrica (entidad), no a su posición en la lista: unblended = slot 1, net amortized = slot 2. */
+const METRIC_COLOR: Record<CostMetric, string> = {
+  unblended: SERIES_COLORS[0],
+  net_amortized: SERIES_COLORS[1],
+}
+
+/** Costo diario: una línea por métrica (máx. 2, mismo eje en USD); la primera lleva un lavado de área al ~10%. */
 export function DailyCostChart({ data, metrics, height = 240 }: { data: DailyCost[]; metrics: CostMetric[]; height?: number }) {
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <LineChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
+      <AreaChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
+        <defs>
+          {metrics.map((m) => (
+            <linearGradient key={m} id={`wash-${m}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={METRIC_COLOR[m]} stopOpacity={0.16} />
+              <stop offset="100%" stopColor={METRIC_COLOR[m]} stopOpacity={0.02} />
+            </linearGradient>
+          ))}
+        </defs>
         <CartesianGrid stroke={GRID_STROKE} vertical={false} />
         <XAxis
           dataKey="usage_date"
           tickFormatter={(v: string) => fmtDay(v)}
           tick={AXIS_TICK}
           tickLine={false}
-          axisLine={{ stroke: GRID_STROKE }}
+          axisLine={{ stroke: AXIS_STROKE }}
           minTickGap={24}
+          tickMargin={8}
         />
-        <YAxis tickFormatter={(v: number) => fmtUsdCompact(v)} tick={AXIS_TICK} tickLine={false} axisLine={false} width={56} />
+        <YAxis tickFormatter={(v: number) => fmtUsdCompact(v)} tick={AXIS_TICK} tickLine={false} axisLine={false} width={60} />
         <Tooltip
-          cursor={{ stroke: '#94a3b8', strokeDasharray: '3 3' }}
+          cursor={{ stroke: AXIS_STROKE, strokeWidth: 1 }}
           content={(p) => (
             <ChartTooltip active={p.active} payload={p.payload} title={fmtDay(String(p.label ?? ''))} format={fmtUsd} />
           )}
         />
-        {metrics.length > 1 && <Legend iconType="plainline" iconSize={14} formatter={LegendText} />}
-        {metrics.map((m) => (
-          <Line
+        {metrics.length > 1 && (
+          <Legend verticalAlign="top" align="right" height={28} itemSorter={null} iconType="plainline" iconSize={14} formatter={LegendText} />
+        )}
+        {metrics.map((m, i) => (
+          <Area
             key={m}
             type="monotone"
             dataKey={METRIC_KEY[m]}
             name={METRIC_LABEL[m]}
-            stroke={SERIES_COLORS[m === 'unblended' ? 0 : 1]}
+            stroke={METRIC_COLOR[m]}
             strokeWidth={2}
-            dot={data.length <= 1 ? { r: 4 } : false}
-            activeDot={{ r: 4, strokeWidth: 2, stroke: '#fff' }}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill={i === 0 ? `url(#wash-${m})` : 'none'}
+            dot={data.length <= 1 ? { r: 4, fill: METRIC_COLOR[m], stroke: SURFACE, strokeWidth: 2 } : false}
+            activeDot={{ r: 5, strokeWidth: 2, stroke: SURFACE, fill: METRIC_COLOR[m] }}
             isAnimationActive={false}
           />
         ))}
-      </LineChart>
+      </AreaChart>
     </ResponsiveContainer>
   )
 }
@@ -107,19 +131,20 @@ export function BurnRateChart({ series, height = 240 }: { series: BurnRatePoint[
   const tick = (v: number) => (max >= 100 ? fmtUsdCompact(v) : `$${v.toFixed(max >= 1 ? 2 : 4)}`)
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <BarChart data={series} margin={{ top: 8, right: 12, bottom: 0, left: 0 }} barCategoryGap={2}>
+      <BarChart data={series} margin={{ top: 8, right: 12, bottom: 0, left: 0 }} barCategoryGap="18%" maxBarSize={24}>
         <CartesianGrid stroke={GRID_STROKE} vertical={false} />
         <XAxis
           dataKey="snapshot_hour"
           tickFormatter={(v: string) => fmtHour(v)}
           tick={AXIS_TICK}
           tickLine={false}
-          axisLine={{ stroke: GRID_STROKE }}
+          axisLine={{ stroke: AXIS_STROKE }}
           minTickGap={16}
+          tickMargin={8}
         />
         <YAxis tickFormatter={tick} tick={AXIS_TICK} tickLine={false} axisLine={false} width={64} />
         <Tooltip
-          cursor={{ fill: 'rgba(148,163,184,0.12)' }}
+          cursor={{ fill: 'rgba(8,120,92,0.06)' }}
           content={(p) => (
             <ChartTooltip
               active={p.active}
@@ -129,7 +154,7 @@ export function BurnRateChart({ series, height = 240 }: { series: BurnRatePoint[
               footer={(entries) => {
                 const total = entries.reduce((acc, e) => acc + Number(e.value ?? 0), 0)
                 return (
-                  <div className="mt-1 flex justify-between border-t border-slate-100 pt-1 font-medium text-slate-900">
+                  <div className="mt-1.5 flex justify-between border-t border-slate-100 pt-1.5 font-semibold text-carbon">
                     <span>Total/hora</span>
                     <span className="tabular">{fmtUsdHourly(total)}</span>
                   </div>
@@ -138,14 +163,15 @@ export function BurnRateChart({ series, height = 240 }: { series: BurnRatePoint[
             />
           )}
         />
-        <Legend iconType="square" iconSize={10} formatter={LegendText} />
+        <Legend verticalAlign="top" align="right" height={28} itemSorter={null} iconType="square" iconSize={10} formatter={LegendText} />
+        {/* Separación de 2px en el color de la superficie entre segmentos apilados */}
         <Bar
           dataKey="estimated_hourly_usd"
           name="Estimado live"
           stackId="burn"
           fill={SERIES_COLORS[0]}
-          stroke="#fff"
-          strokeWidth={1}
+          stroke={SURFACE}
+          strokeWidth={2}
           isAnimationActive={false}
         />
         <Bar
@@ -153,9 +179,9 @@ export function BurnRateChart({ series, height = 240 }: { series: BurnRatePoint[
           name="Sustituido por CUR"
           stackId="burn"
           fill={SERIES_COLORS[1]}
-          stroke="#fff"
-          strokeWidth={1}
-          radius={[3, 3, 0, 0]}
+          stroke={SURFACE}
+          strokeWidth={2}
+          radius={[4, 4, 0, 0]}
           isAnimationActive={false}
         />
       </BarChart>
@@ -167,35 +193,41 @@ export interface BarListRow {
   key: string
   label: ReactNode
   value: number
+  /** Texto completo (p. ej. nombre largo de servicio) que se muestra al pasar el mouse. */
   title?: string
 }
 
-/** Lista de barras horizontales con etiqueta directa (un solo color: magnitud). */
+/** Lista de barras horizontales con etiqueta directa (un solo color: magnitud). Etiquetas largas se truncan con title. */
 export function BarList({ rows, total, limit }: { rows: BarListRow[]; total: number; limit?: number }) {
   const visible = limit ? rows.slice(0, limit) : rows
   const max = Math.max(0, ...visible.map((r) => r.value))
   return (
-    <ul className="space-y-1.5">
-      {visible.map((r) => {
+    <ol className="space-y-3">
+      {visible.map((r, i) => {
         const width = max > 0 ? Math.max(1, (r.value / max) * 100) : 0
         return (
-          <li key={r.key} className="group" title={`${r.title ?? ''} ${fmtUsd(r.value)}`.trim()}>
-            <div className="flex items-baseline justify-between gap-3 text-xs">
-              <span className="min-w-0 truncate text-slate-700">{r.label}</span>
-              <span className="shrink-0 tabular text-slate-900">
+          <li key={r.key} className="group" title={`${r.title ?? (typeof r.label === 'string' ? r.label : '')}\n${fmtUsd(r.value)}`.trim()}>
+            <div className="flex items-baseline justify-between gap-3 text-sm">
+              <span className="flex min-w-0 items-baseline gap-2">
+                <span className="w-4 shrink-0 text-right text-[11px] font-semibold tabular text-slate-400">{i + 1}</span>
+                <span className="min-w-0 truncate font-medium text-slate-700">{r.label}</span>
+              </span>
+              <span className="shrink-0 tabular font-semibold text-carbon">
                 {fmtUsd(r.value)}
-                <span className="ml-1.5 text-slate-400">{total > 0 ? fmtPct(r.value / total) : ''}</span>
+                <span className="ml-2 inline-block w-12 text-right text-xs font-medium text-slate-400">
+                  {total > 0 ? fmtPct(r.value / total) : ''}
+                </span>
               </span>
             </div>
-            <div className="mt-0.5 h-1.5 rounded-full bg-slate-100">
+            <div className="mt-1.5 ml-6 h-2 rounded-full bg-marca-50">
               <div
-                className="h-1.5 rounded-full bg-series-1 transition-[width] group-hover:opacity-80"
+                className="h-2 rounded-full bg-series-1 transition-[width,opacity] group-hover:opacity-80"
                 style={{ width: `${width}%` }}
               />
             </div>
           </li>
         )
       })}
-    </ul>
+    </ol>
   )
 }

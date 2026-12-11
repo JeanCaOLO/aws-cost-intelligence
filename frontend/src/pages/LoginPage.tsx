@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation } from 'react-router'
 import { useAuth } from '../auth/context'
 import { FullScreenMessage } from '../components/FullScreenMessage'
-import { ErrorBanner, Spinner } from '../components/ui'
+import { ErrorBanner, Spinner, SuccessBanner } from '../components/ui'
 import { btnPrimary, inputCls, labelCls } from '../lib/styles'
 
 export function LoginPage() {
@@ -45,15 +45,15 @@ export function LoginPage() {
 
   return (
     <FullScreenMessage>
-      <h1 className="text-base font-semibold text-slate-900">
+      <h1 className="text-2xl font-bold tracking-tight text-carbon">
         {mode === 'login' ? 'Iniciar sesión' : 'Recuperar contraseña'}
       </h1>
-      <p className="mt-1 text-sm text-slate-500">
+      <p className="mt-1.5 text-sm leading-relaxed text-slate-500">
         {mode === 'login'
           ? 'Acceso solo por invitación. Usa el correo con el que fuiste invitado.'
           : 'Te enviaremos un enlace para definir una nueva contraseña.'}
       </p>
-      <form className="mt-5 space-y-3" onSubmit={onSubmit}>
+      <form className="mt-6 space-y-4" onSubmit={onSubmit}>
         <div>
           <label htmlFor="email" className={labelCls}>
             Correo electrónico
@@ -85,14 +85,14 @@ export function LoginPage() {
           </div>
         )}
         {error && <ErrorBanner error={error} />}
-        {notice && <p className="rounded-md bg-blue-50 px-3 py-2 text-sm text-blue-800">{notice}</p>}
-        <button type="submit" className={`${btnPrimary} w-full`} disabled={busy}>
+        {notice && <SuccessBanner>{notice}</SuccessBanner>}
+        <button type="submit" className={`${btnPrimary} h-11 w-full`} disabled={busy}>
           {busy ? 'Procesando…' : mode === 'login' ? 'Entrar' : 'Enviar enlace'}
         </button>
       </form>
       <button
         type="button"
-        className="mt-4 text-xs font-medium text-slate-500 hover:text-slate-800"
+        className="mt-5 rounded-md text-sm font-semibold text-marca-700 hover:text-marca-800 hover:underline"
         onClick={() => {
           setMode(mode === 'login' ? 'reset' : 'login')
           setError(null)

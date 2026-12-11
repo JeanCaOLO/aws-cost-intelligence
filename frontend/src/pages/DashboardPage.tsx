@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router'
 import { BarList, BurnRateChart, DailyCostChart } from '../components/charts'
-import { IconAlert, IconCheck, IconMinus } from '../components/icons'
+import { IconActivity, IconAlert, IconArrowRight, IconCheck, IconCosts, IconMinus, IconTrendUp, IconWallet } from '../components/icons'
 import { LiveEventsTable } from '../components/LiveEventsTable'
 import { Card, EmptyState, ErrorBanner, Kpi, PageHeader, RefreshButton, SkeletonRows } from '../components/ui'
 import {
@@ -13,49 +13,55 @@ import {
   fetchReconciliations,
   type Reconciliation,
 } from '../lib/api'
-import { fmtDateTime, fmtInt, fmtPeriod, fmtUsd, fmtUsdHourly, fmtUsdSigned } from '../lib/format'
+import { fmtDateTime, fmtInt, fmtPct, fmtPeriod, fmtUsd, fmtUsdHourly, fmtUsdSigned, shortServiceName } from '../lib/format'
+import { linkCls } from '../lib/styles'
 import { useAsync } from '../lib/useAsync'
 
 function ReconciliationLight({ row }: { row: Reconciliation | null }) {
   const config = !row
     ? {
-        dot: 'bg-slate-300',
-        ring: 'ring-slate-200',
-        icon: <IconMinus size={16} className="text-slate-500" />,
+        dot: 'bg-slate-100',
+        ring: 'ring-slate-50',
+        panel: 'border-slate-200 bg-fondo',
+        icon: <IconMinus size={20} className="text-slate-500" />,
         title: 'Sin datos de conciliación',
         body: 'Aún no se ha procesado ningún corte de CUR 2.0. El ETL registra aquí el cuadre de cada período.',
       }
     : row.status === 'reconciled'
       ? {
-          dot: 'bg-status-good',
-          ring: 'ring-green-200',
-          icon: <IconCheck size={16} className="text-white" />,
+          dot: 'bg-marca-700',
+          ring: 'ring-marca-100',
+          panel: 'border-marca-100 bg-marca-50/60',
+          icon: <IconCheck size={20} className="text-white" />,
           title: 'Conciliado al 100%',
           body: `Total CUR ${fmtUsd(row.cur_total_unblended)} = total en base de datos.`,
         }
       : {
           dot: 'bg-status-critical',
-          ring: 'ring-red-200',
-          icon: <IconAlert size={16} className="text-white" />,
+          ring: 'ring-alerta-50',
+          panel: 'border-alerta/20 bg-alerta-50/60',
+          icon: <IconAlert size={20} className="text-white" />,
           title: 'Descuadre detectado',
           body: `Varianza ${fmtUsdSigned(row.variance_amount)} (CUR ${fmtUsd(row.cur_total_unblended)} vs. BD ${fmtUsd(row.db_total_unblended)}).`,
         }
 
   return (
-    <div className="flex items-start gap-3">
-      <div className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full ring-4 ${config.dot} ${config.ring}`}>
-        {config.icon}
+    <div className={`flex h-full flex-col gap-4 rounded-xl border p-4 ${config.panel}`}>
+      <div className="flex items-center gap-3">
+        <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ring-4 ${config.dot} ${config.ring}`}>
+          {config.icon}
+        </div>
+        <div className="min-w-0">
+          <div className="text-base font-bold tracking-tight text-carbon">{config.title}</div>
+          {row && <div className="text-xs font-medium text-slate-500">Período {fmtPeriod(row.billing_period)}</div>}
+        </div>
       </div>
-      <div className="min-w-0">
-        <div className="text-sm font-semibold text-slate-900">{config.title}</div>
-        {row && <div className="text-xs text-slate-500">Período {fmtPeriod(row.billing_period)}</div>}
-        <p className="mt-1 text-xs leading-relaxed text-slate-600">{config.body}</p>
-        {row && (
-          <p className="mt-1 text-[11px] text-slate-400">
-            {fmtInt(row.cur_row_count)} filas CUR · {fmtDateTime(row.reconciled_at)}
-          </p>
-        )}
-      </div>
+      <p className="text-sm leading-relaxed text-slate-600">{config.body}</p>
+      {row && (
+        <p className="mt-auto border-t border-black/5 pt-3 text-xs text-slate-500">
+          {fmtInt(row.cur_row_count)} filas CUR · {fmtDateTime(row.reconciled_at)}
+        </p>
+      )}
     </div>
   )
 }
@@ -88,10 +94,13 @@ export default function DashboardPage() {
   const periodLabel = hasCostData ? fmtPeriod(s?.billing_period) : 'Sin períodos cargados'
   const burnSeries = burn.data?.series ?? []
   const hasBurn = burnSeries.length > 0 || (burn.data?.current_hourly_usd ?? 0) > 0
+  // Efecto de SP/RI, créditos y descuentos: net amortized − unblended (negativo = ahorro).
+  const amortizationDelta = s ? s.total_net_amortized - s.total_unblended : 0
 
   return (
     <>
       <PageHeader
+        eyebrow={hasCostData ? periodLabel : 'Resumen'}
         title="Dashboard"
         subtitle="Gasto oficial conciliado (CUR 2.0) y estimación en vivo de la capa EventBridge."
         actions={<RefreshButton onClick={reloadAll} loading={loading} />}
@@ -103,26 +112,40 @@ export default function DashboardPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
+          accent="hero"
+          icon={<IconCosts size={18} />}
           label="Unblended del período"
           value={hasCostData ? fmtUsd(s?.total_unblended) : '—'}
           hint={periodLabel}
           loading={summary.loading && !s}
         />
         <Kpi
+          icon={<IconWallet size={18} />}
           label="Net amortized"
           value={hasCostData ? fmtUsd(s?.total_net_amortized) : '—'}
-          hint="Incluye amortización de SP/RI y créditos"
+          delta={
+            hasCostData && s && amortizationDelta !== 0
+              ? {
+                  label: `${fmtUsdSigned(amortizationDelta)}${s.total_unblended ? ` · ${fmtPct(Math.abs(amortizationDelta) / s.total_unblended)}` : ''}`,
+                  tone: amortizationDelta < 0 ? 'good' : 'bad',
+                  title: 'Net amortized − unblended: efecto de SP/RI, créditos y descuentos',
+                }
+              : undefined
+          }
+          hint="vs. unblended · SP/RI y créditos"
           loading={summary.loading && !s}
         />
         <Kpi
+          icon={<IconActivity size={18} />}
           label="Burn rate actual"
           value={hasBurn ? `${fmtUsdHourly(burn.data?.current_hourly_usd)}/h` : '—'}
           hint={hasBurn ? 'Última hora con snapshot' : 'Sin datos de la capa live'}
           loading={burn.loading && !burn.data}
         />
         <Kpi
+          icon={<IconTrendUp size={18} />}
           label="Proyección mensual"
           value={hasBurn ? fmtUsd(burn.data?.projected_monthly_usd) : '—'}
           hint="Burn rate actual × 730 h"
@@ -130,8 +153,16 @@ export default function DashboardPage() {
         />
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <Card title="Conciliación del último período" subtitle="CUR 2.0 Parquet vs. PostgreSQL" actions={<Link to="/reconciliation" className="text-xs font-medium text-blue-700 hover:underline">Historial</Link>}>
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <Card
+          title="Conciliación del último período"
+          subtitle="CUR 2.0 Parquet vs. PostgreSQL"
+          actions={
+            <Link to="/reconciliation" className={linkCls}>
+              Historial <IconArrowRight size={13} />
+            </Link>
+          }
+        >
           {recon.error ? (
             <ErrorBanner error={recon.error} onRetry={recon.reload} />
           ) : recon.loading && !recon.data ? (
@@ -145,14 +176,18 @@ export default function DashboardPage() {
           className="xl:col-span-2"
           title="Costo diario"
           subtitle={hasCostData ? `${periodLabel} · unblended vs. net amortized` : 'Período más reciente'}
-          actions={<Link to="/costs" className="text-xs font-medium text-blue-700 hover:underline">Ver detalle</Link>}
+          actions={
+            <Link to="/costs" className={linkCls}>
+              Ver detalle <IconArrowRight size={13} />
+            </Link>
+          }
         >
           {daily.error ? (
             <ErrorBanner error={daily.error} onRetry={daily.reload} />
           ) : daily.loading && !daily.data ? (
             <SkeletonRows rows={6} />
           ) : daily.data?.length ? (
-            <DailyCostChart data={daily.data} metrics={['unblended', 'net_amortized']} height={220} />
+            <DailyCostChart data={daily.data} metrics={['unblended', 'net_amortized']} height={260} />
           ) : (
             <EmptyState
               compact
@@ -163,7 +198,7 @@ export default function DashboardPage() {
         </Card>
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-3">
         <Card title="Top servicios" subtitle={hasCostData ? `${periodLabel} · unblended` : undefined}>
           {summary.loading && !s ? (
             <SkeletonRows rows={6} />
@@ -171,7 +206,7 @@ export default function DashboardPage() {
             <BarList
               total={s.total_unblended}
               limit={8}
-              rows={s.by_service.map((r) => ({ key: r.key, label: r.label, value: r.unblended_cost }))}
+              rows={s.by_service.map((r) => ({ key: r.key, label: shortServiceName(r.label), title: r.label, value: r.unblended_cost }))}
             />
           ) : (
             <EmptyState compact title="Sin servicios facturados" description="El desglose aparece tras la primera carga de CUR." />
@@ -188,7 +223,7 @@ export default function DashboardPage() {
           ) : burn.loading && !burn.data ? (
             <SkeletonRows rows={6} />
           ) : burnSeries.length > 0 ? (
-            <BurnRateChart series={burnSeries} height={220} />
+            <BurnRateChart series={burnSeries} height={280} />
           ) : (
             <EmptyState
               compact
@@ -200,7 +235,7 @@ export default function DashboardPage() {
       </div>
 
       <Card
-        className="mt-4"
+        className="mt-6"
         title="Últimos eventos live"
         subtitle="Cambios de infraestructura detectados vía EventBridge (1–5 min de latencia)"
         bodyClassName="p-0"
@@ -214,7 +249,7 @@ export default function DashboardPage() {
             <SkeletonRows rows={5} />
           </div>
         ) : events.data?.length ? (
-          <div className="max-h-96 overflow-auto">
+          <div className="scroll-fino max-h-96 overflow-auto">
             <LiveEventsTable events={events.data} accountNames={accountNames} />
           </div>
         ) : (

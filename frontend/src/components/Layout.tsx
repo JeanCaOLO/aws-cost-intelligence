@@ -1,60 +1,131 @@
-import { Suspense, useState } from 'react'
-import { NavLink, Outlet } from 'react-router'
+import { Suspense, useEffect, useState, type ReactNode } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router'
 import { useAuth } from '../auth/context'
+import { OloMark, ProductLockup } from './brand'
 import {
   IconAccounts,
   IconCosts,
   IconDashboard,
   IconInventory,
   IconLogout,
+  IconMenu,
   IconReconcile,
   IconSimulator,
+  IconX,
 } from './icons'
 import { Spinner } from './ui'
 
-const NAV = [
-  { to: '/', label: 'Dashboard', icon: IconDashboard, end: true },
-  { to: '/costs', label: 'Costos', icon: IconCosts },
-  { to: '/accounts', label: 'Cuentas', icon: IconAccounts },
-  { to: '/inventory', label: 'Inventario', icon: IconInventory },
-  { to: '/reconciliation', label: 'Conciliación', icon: IconReconcile },
-  { to: '/simulator', label: 'Simulador', icon: IconSimulator },
+type NavItem = { to: string; label: string; icon: (p: { size?: number; className?: string }) => ReactNode; end?: boolean }
+
+const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
+  { title: 'General', items: [{ to: '/', label: 'Dashboard', icon: IconDashboard, end: true }] },
+  {
+    title: 'Costos',
+    items: [
+      { to: '/costs', label: 'Costos', icon: IconCosts },
+      { to: '/reconciliation', label: 'Conciliación', icon: IconReconcile },
+    ],
+  },
+  {
+    title: 'Recursos',
+    items: [
+      { to: '/accounts', label: 'Cuentas', icon: IconAccounts },
+      { to: '/inventory', label: 'Inventario', icon: IconInventory },
+    ],
+  },
+  { title: 'Planificación', items: [{ to: '/simulator', label: 'Simulador', icon: IconSimulator }] },
 ]
 
-export function Layout() {
+function initials(email: string | undefined): string {
+  if (!email) return '?'
+  const local = email.split('@')[0] ?? ''
+  const parts = local.split(/[._-]+/).filter(Boolean)
+  const letters = parts.length >= 2 ? `${parts[0][0]}${parts[1][0]}` : local.slice(0, 2)
+  return letters.toUpperCase() || '?'
+}
+
+function SidebarContent({ onNavigate, onClose }: { onNavigate?: () => void; onClose?: () => void }) {
   const { user, signOut } = useAuth()
   const [signingOut, setSigningOut] = useState(false)
 
   return (
-    <div className="flex h-full">
-      <aside className="flex w-56 shrink-0 flex-col bg-slate-900 text-slate-300">
-        <div className="flex items-center gap-2 border-b border-slate-800 px-4 py-3.5">
-          <img src="/favicon.svg" alt="" className="h-7 w-7" />
-          <div className="leading-tight">
-            <div className="text-sm font-semibold text-white">AWS Cost Intelligence</div>
-            <div className="text-[11px] text-slate-400">Plataforma FinOps</div>
+    <div className="patron-olo relative flex h-full flex-col bg-carbon text-slate-300">
+      {/* Brillo verde sutil en la parte superior */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-48 bg-gradient-to-b from-marca/15 to-transparent"
+      />
+      <div className="relative flex items-center justify-between gap-2 px-5 pt-6 pb-5">
+        <ProductLockup tone="dark" />
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar menú"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+          >
+            <IconX size={18} />
+          </button>
+        )}
+      </div>
+
+      <nav className="scroll-fino relative flex-1 space-y-5 overflow-y-auto px-3 py-2" aria-label="Navegación principal">
+        {NAV_GROUPS.map((group) => (
+          <div key={group.title}>
+            <div className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+              {group.title}
+            </div>
+            <ul className="space-y-0.5">
+              {group.items.map(({ to, label, icon: Icon, end }) => (
+                <li key={to}>
+                  <NavLink
+                    to={to}
+                    end={end}
+                    onClick={onNavigate}
+                    className={({ isActive }) =>
+                      `group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+                        isActive
+                          ? 'bg-marca/15 text-white ring-1 ring-marca/25 ring-inset'
+                          : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                      }`
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        <span
+                          aria-hidden="true"
+                          className={`absolute top-2 bottom-2 left-0 w-1 rounded-r-full bg-marca transition-opacity ${
+                            isActive ? 'opacity-100' : 'opacity-0'
+                          }`}
+                        />
+                        <Icon
+                          size={18}
+                          className={isActive ? 'text-marca' : 'text-slate-500 transition-colors group-hover:text-slate-300'}
+                        />
+                        {label}
+                      </>
+                    )}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
           </div>
-        </div>
-        <nav className="flex-1 space-y-0.5 px-2 py-3" aria-label="Navegación principal">
-          {NAV.map(({ to, label, icon: Icon, end }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={end}
-              className={({ isActive }) =>
-                `flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm transition-colors ${
-                  isActive ? 'bg-slate-800 font-medium text-white' : 'hover:bg-slate-800/60 hover:text-white'
-                }`
-              }
-            >
-              <Icon size={16} />
-              {label}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="border-t border-slate-800 px-3 py-3">
-          <div className="truncate px-1 text-xs text-slate-400" title={user?.email ?? ''}>
-            {user?.email}
+        ))}
+      </nav>
+
+      <div className="relative border-t border-white/10 p-3">
+        <div className="flex items-center gap-3 rounded-xl bg-white/5 p-2.5 ring-1 ring-white/10 ring-inset">
+          <div
+            aria-hidden="true"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-marca-700 text-xs font-bold text-white"
+          >
+            {initials(user?.email)}
+          </div>
+          <div className="min-w-0 flex-1 leading-tight">
+            <div className="truncate text-xs font-semibold text-white" title={user?.email ?? ''}>
+              {user?.email}
+            </div>
+            <div className="text-[11px] text-slate-500">Miembro FinOps</div>
           </div>
           <button
             type="button"
@@ -63,20 +134,80 @@ export function Layout() {
               setSigningOut(true)
               await signOut()
             }}
-            className="mt-2 flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-sm hover:bg-slate-800 hover:text-white disabled:opacity-50"
+            title="Cerrar sesión"
+            aria-label="Cerrar sesión"
+            className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-50"
           >
-            <IconLogout size={16} />
-            Cerrar sesión
+            <IconLogout size={17} />
           </button>
         </div>
+      </div>
+    </div>
+  )
+}
+
+export function Layout() {
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const location = useLocation()
+
+  // Cierra el menú móvil con Escape.
+  useEffect(() => {
+    if (!mobileOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [mobileOpen])
+
+  return (
+    <div className="flex h-full">
+      {/* Barra lateral fija (escritorio) */}
+      <aside className="hidden w-[17rem] shrink-0 lg:block">
+        <SidebarContent />
       </aside>
-      <main className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[1440px] px-6 py-5">
-          <Suspense fallback={<Spinner />}>
-            <Outlet />
-          </Suspense>
+
+      {/* Menú lateral deslizable (móvil / tablet) */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menú de navegación">
+          <button
+            type="button"
+            aria-label="Cerrar menú"
+            className="absolute inset-0 bg-carbon/60 backdrop-blur-sm"
+            onClick={() => setMobileOpen(false)}
+          />
+          <div className="animate-deslizar relative h-full w-72 max-w-[85vw] shadow-2xl">
+            <SidebarContent onNavigate={() => setMobileOpen(false)} onClose={() => setMobileOpen(false)} />
+          </div>
         </div>
-      </main>
+      )}
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Barra superior (móvil / tablet) */}
+        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-white/10 bg-carbon px-4 py-3 lg:hidden">
+          <button
+            type="button"
+            onClick={() => setMobileOpen(true)}
+            aria-label="Abrir menú"
+            aria-expanded={mobileOpen}
+            className="rounded-lg p-1.5 text-slate-300 hover:bg-white/10 hover:text-white"
+          >
+            <IconMenu size={20} />
+          </button>
+          <OloMark className="h-5 w-auto text-white" title="OLO" />
+          <span className="truncate text-sm font-semibold text-white">AWS Cost Intelligence</span>
+        </header>
+
+        <main className="scroll-fino min-w-0 flex-1 overflow-y-auto">
+          {/* Franja de marca */}
+          <div aria-hidden="true" className="h-1 bg-gradient-to-r from-marca via-marca-600 to-marca-800" />
+          <div key={location.pathname} className="animate-aparecer mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+            <Suspense fallback={<Spinner />}>
+              <Outlet />
+            </Suspense>
+          </div>
+        </main>
+      </div>
     </div>
   )
 }

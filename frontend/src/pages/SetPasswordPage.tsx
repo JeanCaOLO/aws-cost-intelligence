@@ -25,11 +25,11 @@ export function SetPasswordPage() {
 
   return (
     <FullScreenMessage>
-      <h1 className="text-base font-semibold text-slate-900">Define tu contraseña</h1>
+      <h1 className="text-xl font-bold tracking-tight text-carbon">Define tu contraseña</h1>
       <p className="mt-1 text-sm text-slate-500">
         Cuenta: <span className="font-medium text-slate-700">{user?.email}</span>
       </p>
-      <form className="mt-5 space-y-3" onSubmit={onSubmit}>
+      <form className="mt-6 space-y-4" onSubmit={onSubmit}>
         <div>
           <label htmlFor="new-password" className={labelCls}>
             Nueva contraseña

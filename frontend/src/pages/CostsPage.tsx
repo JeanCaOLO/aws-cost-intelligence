@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { DailyCostChart } from '../components/charts'
-import { IconAlert } from '../components/icons'
+import { IconAlert, IconCosts, IconWallet } from '../components/icons'
 import {
   Badge,
   Card,
   EmptyState,
   ErrorBanner,
+  FilterBar,
   Kpi,
   PageHeader,
   RefreshButton,
@@ -15,8 +16,8 @@ import {
 } from '../components/ui'
 import { fetchCostDaily, fetchCostSummary, fetchPeriods, type CostBreakdownRow } from '../lib/api'
 import { METRIC_LABEL, type CostMetric } from '../lib/metrics'
-import { fmtPct, fmtPeriod, fmtUsd, fmtUsdSigned } from '../lib/format'
-import { inputCls, labelCls, tdCls, tdNum, thCls } from '../lib/styles'
+import { fmtPct, fmtPeriod, fmtUsd, fmtUsdSigned, shortServiceName } from '../lib/format'
+import { inputCls, inputSmCls, labelCls, tableCls, tdCls, tdNum, thCls, trCls } from '../lib/styles'
 import { useAsync } from '../lib/useAsync'
 
 type Dimension = 'service' | 'account' | 'project'
@@ -48,7 +49,7 @@ function BreakdownTable({
   const other: CostMetric = metric === 'unblended' ? 'net_amortized' : 'unblended'
 
   return (
-    <table className="min-w-full divide-y divide-slate-100">
+    <table className={tableCls}>
       <thead>
         <tr>
           <th className={thCls}>{DIMENSIONS.find((d) => d.value === dimension)?.label}</th>
@@ -60,35 +61,41 @@ function BreakdownTable({
           </th>
         </tr>
       </thead>
-      <tbody className="divide-y divide-slate-50">
+      <tbody>
         {sorted.map((r) => {
           const value = metricValue(r, metric)
           const unassigned = dimension === 'project' && r.key === UNASSIGNED_PROJECT
+          const shortLabel = dimension === 'service' ? shortServiceName(r.label) : r.label
           return (
-            <tr key={r.key} className={unassigned ? 'bg-amber-50/70' : 'hover:bg-slate-50'}>
-              <td className={`${tdCls} max-w-72`}>
-                <div className="flex items-center gap-2">
-                  <span className="truncate font-medium text-slate-900" title={r.label}>
-                    {r.label}
+            <tr key={r.key} className={unassigned ? 'bg-amber-50/80 transition-colors hover:bg-amber-50' : trCls}>
+              <td className={`${tdCls} max-w-80`}>
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="truncate font-semibold text-carbon" title={r.label}>
+                    {shortLabel}
                   </span>
                   {unassigned && <Badge tone="warn">Sin asignar</Badge>}
                 </div>
                 {dimension === 'account' && r.label !== r.key && (
                   <div className="font-mono text-[11px] text-slate-400">{r.key}</div>
                 )}
+                {dimension === 'service' && shortLabel !== r.label && (
+                  <div className="truncate text-[11px] text-slate-400" title={r.label}>
+                    {r.label}
+                  </div>
+                )}
               </td>
-              <td className={tdCls}>
+              <td className={`${tdCls} min-w-40`}>
                 <div className="flex items-center gap-2">
-                  <div className="h-1.5 flex-1 rounded-full bg-slate-100">
+                  <div className="h-2 flex-1 rounded-full bg-marca-50">
                     <div
-                      className={`h-1.5 rounded-full ${unassigned ? 'bg-amber-400' : 'bg-series-1'}`}
+                      className={`h-2 rounded-full ${unassigned ? 'bg-amber-400' : 'bg-series-1'}`}
                       style={{ width: `${max > 0 ? Math.max(1, (value / max) * 100) : 0}%` }}
                     />
                   </div>
                   <span className="w-12 text-right text-xs tabular text-slate-500">{total ? fmtPct(value / total) : '—'}</span>
                 </div>
               </td>
-              <td className={`${tdNum} font-medium`}>{fmtUsd(value)}</td>
+              <td className={`${tdNum} font-semibold text-carbon`}>{fmtUsd(value)}</td>
               <td className={`${tdNum} text-slate-500`}>{fmtUsd(metricValue(r, other))}</td>
               <td className={`${tdNum} text-slate-500`}>{fmtUsdSigned(r.net_amortized_cost - r.unblended_cost)}</td>
             </tr>
@@ -128,6 +135,7 @@ export default function CostsPage() {
   return (
     <>
       <PageHeader
+        eyebrow="Facturación oficial"
         title="Costos"
         subtitle="Facturación oficial CUR 2.0 conciliada: desglose por servicio, cuenta y proyecto."
         actions={
@@ -142,8 +150,8 @@ export default function CostsPage() {
         }
       />
 
-      <div className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-xs">
-        <div className="w-52">
+      <FilterBar>
+        <div className="w-full sm:w-64">
           <label htmlFor="period" className={labelCls}>
             Período de facturación
           </label>
@@ -168,12 +176,12 @@ export default function CostsPage() {
             ]}
           />
         </div>
-        <p className="ml-auto max-w-md text-xs leading-relaxed text-slate-500">
-          <strong className="font-medium text-slate-700">Unblended</strong>: tarifa efectiva cobrada en el momento del uso.{' '}
-          <strong className="font-medium text-slate-700">Net amortized</strong>: distribuye cargos anticipados de SP/RI y
+        <p className="ml-auto max-w-md rounded-xl bg-fondo px-3.5 py-2.5 text-xs leading-relaxed text-slate-500 ring-1 ring-slate-100 ring-inset">
+          <strong className="font-semibold text-carbon">Unblended</strong>: tarifa efectiva cobrada en el momento del uso.{' '}
+          <strong className="font-semibold text-carbon">Net amortized</strong>: distribuye cargos anticipados de SP/RI y
           aplica créditos y descuentos.
         </p>
-      </div>
+      </FilterBar>
 
       {(summary.error || periods.error) && (
         <div className="mb-4 space-y-2">
@@ -191,28 +199,41 @@ export default function CostsPage() {
         </Card>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Kpi
+              accent="hero"
+              icon={<IconCosts size={18} />}
               label={`Total ${METRIC_LABEL[metric].toLowerCase()}`}
               value={fmtUsd(total)}
               hint={hasData ? fmtPeriod(s?.billing_period) : undefined}
               loading={summary.loading && !s}
             />
             <Kpi
+              icon={<IconWallet size={18} />}
               label={metric === 'unblended' ? 'Net amortized' : 'Unblended'}
               value={fmtUsd(metric === 'unblended' ? s?.total_net_amortized : s?.total_unblended)}
-              hint={s ? `Diferencia ${fmtUsdSigned((s.total_net_amortized ?? 0) - (s.total_unblended ?? 0))}` : undefined}
+              delta={
+                s
+                  ? {
+                      label: fmtUsdSigned((s.total_net_amortized ?? 0) - (s.total_unblended ?? 0)),
+                      tone:
+                        s.total_net_amortized - s.total_unblended < 0
+                          ? 'good'
+                          : s.total_net_amortized - s.total_unblended > 0
+                            ? 'bad'
+                            : 'neutral',
+                      title: 'Net amortized − unblended: efecto de SP/RI, créditos y descuentos',
+                    }
+                  : undefined
+              }
+              hint={s ? 'Diferencia net amortized − unblended' : undefined}
               loading={summary.loading && !s}
             />
             <Kpi
               accent={s && s.unallocated_unblended > 0 ? 'warning' : 'default'}
+              icon={<IconAlert size={18} />}
               label="Cargos sin ID de recurso"
-              value={
-                <span className="flex items-center gap-2">
-                  {s && s.unallocated_unblended > 0 && <IconAlert size={16} className="text-amber-600" />}
-                  {fmtUsd(s?.unallocated_unblended)}
-                </span>
-              }
+              value={fmtUsd(s?.unallocated_unblended)}
               hint={
                 s && s.total_unblended
                   ? `${fmtPct(unallocatedShare)} del unblended · impuestos, Support, créditos, transferencias`
@@ -222,7 +243,7 @@ export default function CostsPage() {
             />
           </div>
 
-          <div className="mt-4 grid grid-cols-1 gap-4 2xl:grid-cols-5">
+          <div className="mt-6 grid grid-cols-1 gap-6 2xl:grid-cols-5">
             <Card
               className="2xl:col-span-3"
               title="Desglose"
@@ -237,7 +258,7 @@ export default function CostsPage() {
                   <SkeletonRows rows={6} />
                 </div>
               ) : rows.length ? (
-                <div className="max-h-[480px] overflow-auto">
+                <div className="scroll-fino max-h-[520px] overflow-auto">
                   <BreakdownTable rows={rows} metric={metric} total={total} dimension={dimension} />
                 </div>
               ) : (
@@ -252,7 +273,7 @@ export default function CostsPage() {
               actions={
                 <select
                   aria-label="Filtrar por cuenta"
-                  className={`${inputCls} w-48 py-1 text-xs`}
+                  className={`${inputSmCls} w-56 max-w-full`}
                   value={accountId}
                   onChange={(e) => setParam('account', e.target.value)}
                 >
