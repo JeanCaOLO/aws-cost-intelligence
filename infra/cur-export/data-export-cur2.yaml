@@ -5,21 +5,37 @@ Description: >-
   El bucket vive en la cuenta de administracion (destino nativo del export) y concede lectura al
   rol del host de finops-tooling, que lo lee por el VPC Gateway Endpoint de S3 sin NAT.
   Incluye ademas el rol de solo lectura de la Organization para sincronizar cuentas.
+  Modo independiente (una sola cuenta, p. ej. un sandbox): dejar FinOpsToolingAccountId vacio; se
+  crean solo el bucket y la exportacion, y el CUR trae unicamente los costos de esa cuenta.
 
 Parameters:
   FinOpsToolingAccountId:
     Type: String
-    AllowedPattern: "^\\d{12}$"
+    Default: ""
+    AllowedPattern: "^(\\d{12})?$"
+    Description: Vacio = modo independiente (sin lectura cruzada ni rol de Organizations)
   ExternalId:
     Type: String
+    Default: ""
     NoEcho: true
-    MinLength: 16
+    AllowedPattern: "^(.{16,})?$"
+    Description: Obligatorio (16+ caracteres) cuando se indica FinOpsToolingAccountId
   ExportName:
     Type: String
     Default: finops-cur2
   S3Prefix:
     Type: String
     Default: cur2
+
+Conditions:
+  HasTooling: !Not [!Equals [!Ref FinOpsToolingAccountId, ""]]
+
+Rules:
+  ExternalIdWithTooling:
+    RuleCondition: !Not [!Equals [!Ref FinOpsToolingAccountId, ""]]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref ExternalId, ""]]
+        AssertDescription: ExternalId es obligatorio cuando se indica FinOpsToolingAccountId
 
 Resources:
   CurBucket:
@@ -79,16 +95,19 @@ Resources:
                 "aws:SourceArn":
                   - !Sub "arn:aws:cur:us-east-1:${AWS::AccountId}:definition/*"
                   - !Sub "arn:aws:bcm-data-exports:us-east-1:${AWS::AccountId}:export/*"
-          - Sid: AllowFinOpsHostRead
-            Effect: Allow
-            Principal:
-              AWS: !Sub "arn:aws:iam::${FinOpsToolingAccountId}:role/FinOpsPlatformHostRole"
-            Action:
-              - "s3:GetObject"
-              - "s3:ListBucket"
-            Resource:
-              - !GetAtt CurBucket.Arn
-              - !Sub "${CurBucket.Arn}/*"
+          - !If
+            - HasTooling
+            - Sid: AllowFinOpsHostRead
+              Effect: Allow
+              Principal:
+                AWS: !Sub "arn:aws:iam::${FinOpsToolingAccountId}:role/FinOpsPlatformHostRole"
+              Action:
+                - "s3:GetObject"
+                - "s3:ListBucket"
+              Resource:
+                - !GetAtt CurBucket.Arn
+                - !Sub "${CurBucket.Arn}/*"
+            - !Ref AWS::NoValue
           - Sid: DenyInsecureTransport
             Effect: Deny
             Principal: "*"
@@ -116,7 +135,7 @@ Resources:
             line_item_usage_amount, line_item_currency_code, line_item_unblended_rate,
             line_item_unblended_cost, line_item_net_unblended_cost, line_item_legal_entity,
             pricing_unit, pricing_term, product_region_code, product_servicecode, product_instance_type,
-            savings_plan_savings_plan_arn, savings_plan_savings_plan_effective_cost,
+            savings_plan_savings_plan_a_r_n, savings_plan_savings_plan_effective_cost,
             savings_plan_net_savings_plan_effective_cost, reservation_reservation_a_r_n,
             reservation_effective_cost, reservation_net_effective_cost, resource_tags, cost_category,
             split_line_item_parent_resource_id, split_line_item_split_cost, split_line_item_unused_cost
@@ -143,6 +162,7 @@ Resources:
   # Lectura de la estructura de la Organization (organizations:ListAccounts solo responde aqui).
   FinOpsOrgReaderRole:
     Type: AWS::IAM::Role
+    Condition: HasTooling
     Properties:
       RoleName: FinOpsOrgReaderRole
       MaxSessionDuration: 3600
@@ -176,5 +196,6 @@ Outputs:
     Value: !Sub "${S3Prefix}/${ExportName}"
     Description: Valor de FINOPS_CUR_PREFIX
   OrgReaderRoleArn:
+    Condition: HasTooling
     Value: !GetAtt FinOpsOrgReaderRole.Arn
     Description: Valor de FINOPS_ORG_READER_ROLE_ARN

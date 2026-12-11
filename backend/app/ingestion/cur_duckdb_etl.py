@@ -64,7 +64,8 @@ AGGREGATE_SQL = f"""
         SUM(COALESCE(line_item_unblended_cost, 0)) AS unblended_cost,
         SUM({NET_AMORTIZED_EXPR}) AS net_amortized_cost,
         CASE WHEN NULLIF(line_item_resource_id, '') IS NOT NULL THEN 'direct' ELSE 'unallocated' END AS allocation_method,
-        map_extract_value(resource_tags, ?) AS assigned_project,
+        -- Sin distinguir mayúsculas: CUR 2.0 puede entregar user_Project o user_project.
+        list_filter(map_entries(resource_tags), lambda e: lower(e.key) = lower(?))[1].value AS assigned_project,
         COALESCE(CAST(to_json(resource_tags) AS VARCHAR), '{{}}') AS tags_json
     FROM read_parquet(?, union_by_name = true)
     GROUP BY ALL
@@ -173,6 +174,16 @@ def load_period(
     return result
 
 
+def period_has_data(bucket: str, prefix: str, period: date) -> bool:
+    """True si ya hay algún Parquet del período en el bucket (la primera entrega tarda hasta 24 h)."""
+    import boto3
+
+    s3 = boto3.client("s3", region_name=get_settings().aws_region)
+    base = f"{prefix.strip('/')}/data/BILLING_PERIOD={period:%Y-%m}/"
+    listing = s3.list_objects_v2(Bucket=bucket, Prefix=base, MaxKeys=50)
+    return any(o["Key"].endswith(".parquet") for o in listing.get("Contents", []))
+
+
 def read_manifest_execution_id(bucket: str, prefix: str, period: date) -> str:
     """Devuelve el executionId del manifiesto CUR 2.0 del período (identifica la entrega)."""
     import boto3
@@ -200,6 +211,9 @@ def ingest_cur_billing_period(
     if source is None:
         if not settings.cur_bucket:
             raise ValueError("Defina FINOPS_CUR_BUCKET o pase --source")
+        if not period_has_data(settings.cur_bucket, settings.cur_prefix, period):
+            log.info("CUR %s: sin datos todavía en s3://%s/%s", period, settings.cur_bucket, settings.cur_prefix)
+            return {"billing_period": period.isoformat(), "status": "no_data_yet"}
         source = cur_period_glob(settings.cur_bucket, settings.cur_prefix, period)
         assembly_id = assembly_id or read_manifest_execution_id(settings.cur_bucket, settings.cur_prefix, period)
 

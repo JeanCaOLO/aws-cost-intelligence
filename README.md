@@ -102,6 +102,10 @@ python -m app.ingestion.live_sqs_worker --recompute       # tasa por hora a part
 - La conciliación se llena con el CUR.
 - Para crear la exportación CUR 2.0 con un usuario de despliegue, adjuntarle
   `infra/iam/data-exports-deployer-policy.json`.
+- CUR 2.0 de una sola cuenta: `aws cloudformation deploy --stack-name finops-cur2-export
+  --template-file infra/cur-export/data-export-cur2.yaml --region us-east-1` sin parámetros (modo
+  independiente). Luego `FINOPS_CUR_BUCKET=finops-cur2-<cuenta>`; el ETL responde `no_data_yet` hasta la
+  primera entrega (hasta 24 h) y desde entonces el CUR reemplaza a Cost Explorer en esos periodos.
 
 ## Despliegue en AWS (orden)
 
