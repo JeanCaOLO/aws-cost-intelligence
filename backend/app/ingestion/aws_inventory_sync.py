@@ -192,19 +192,40 @@ REGIONAL: list[Callable[[boto3.Session, str, str], list[Resource]]] = [
 ]
 
 
+def tags_by_arn(session: boto3.Session, region: str) -> dict[str, dict[str, str]]:
+    """Etiquetas de todos los recursos de la región (Resource Groups Tagging API).
+
+    Las listas de Lambda y S3 no traen etiquetas; esta API las da todas en pocas llamadas.
+    """
+    out: dict[str, dict[str, str]] = {}
+    tagging = session.client("resourcegroupstaggingapi", region_name=region)
+    for page in tagging.get_paginator("get_resources").paginate(ResourcesPerPage=100):
+        for item in page["ResourceTagMappingList"]:
+            out[item["ResourceARN"]] = _tags(item.get("Tags"))
+    return out
+
+
 def collect(session: boto3.Session, account_id: str, regions: Iterable[str]) -> tuple[list[Resource], list[str]]:
     resources: list[Resource] = []
     errors: list[str] = []
+    tags: dict[str, dict[str, str]] = {}
     for region in regions:
         for fn in REGIONAL:
             try:
                 resources.extend(fn(session, account_id, region))
             except (ClientError, BotoCoreError) as exc:
                 errors.append(f"{fn.__name__}@{region}: {exc}")
+        try:
+            tags.update(tags_by_arn(session, region))
+        except (ClientError, BotoCoreError) as exc:
+            errors.append(f"tags@{region}: {exc}")
     try:
         resources.extend(collect_s3(session, account_id))
     except (ClientError, BotoCoreError) as exc:
         errors.append(f"collect_s3: {exc}")
+    for r in resources:
+        if r.resource_arn in tags:
+            r.tags = {**tags[r.resource_arn], **r.tags}
     return resources, errors
 
 

@@ -103,3 +103,47 @@ def test_scheduler_skips_unconfigured_jobs(monkeypatch):
     finally:
         get_settings.cache_clear()
     assert names == ["ce_sync", "inventory_sync", "burn_rate", "pricing_sync"]
+
+
+class FakeTaggedCE:
+    """Uso repartido por la etiqueta Project: dos proyectos y una parte sin etiqueta."""
+
+    def __init__(self):
+        self.filters = []
+
+    def get_tags(self, **kw):
+        assert kw["TagKey"] == "Project"
+        return {"Tags": ["", "TMS", "OLO-ORDERS"]}
+
+    def get_cost_and_usage(self, **kw):
+        self.filters.append(kw["Filter"])
+        m = lambda u: {"UnblendedCost": {"Amount": u}, "NetAmortizedCost": {"Amount": u},  # noqa: E731
+                       "UsageQuantity": {"Amount": "1"}}
+        if kw["GroupBy"][1]["Key"] == "RECORD_TYPE":
+            return {"ResultsByTime": [{"TimePeriod": {"Start": "2026-12-01"}, "Groups": [
+                {"Keys": ["Tax", "Tax"], "Metrics": m("1.00")}]}]}
+        tag = kw["Filter"]["And"][1]["Tags"]
+        amount = {"TMS": "5.00", "OLO-ORDERS": "3.00"}.get((tag.get("Values") or [None])[0], "2.00")
+        return {"ResultsByTime": [{"TimePeriod": {"Start": "2026-12-01"}, "Groups": [
+            {"Keys": ["Amazon Relational Database Service", "USE2-InstanceUsage:db.t4g.micro"], "Metrics": m(amount)}]}]}
+
+
+def test_fetch_rows_allocates_usage_by_project_tag(pg):
+    fake = FakeTaggedCE()
+    rows = ce.fetch_rows(fake, ACCT, date(2026, 12, 1), date(2026, 12, 2), tag_key="Project")
+    tag_filters = [f["And"][1]["Tags"] for f in fake.filters if "And" in f]
+    assert tag_filters == [
+        {"Key": "Project", "Values": ["TMS"], "MatchOptions": ["EQUALS"]},
+        {"Key": "Project", "Values": ["OLO-ORDERS"], "MatchOptions": ["EQUALS"]},
+        {"Key": "Project", "MatchOptions": ["ABSENT"]},
+    ]
+    assert {(r.project, r.unblended) for r in rows} == {
+        ("TMS", Decimal("5.00")), ("OLO-ORDERS", Decimal("3.00")), (None, Decimal("2.00")), (None, Decimal("1.00"))}
+
+    ce.upsert_account(pg, ACCT, "Sandbox", "sandbox")
+    result = ce.load_rows(pg, ACCT, [date(2026, 12, 1)], rows, "Project")
+    assert result["projects"] == ["OLO-ORDERS", "TMS"]
+    got = pg.execute("""SELECT COALESCE(assigned_project, '-'), allocation_method, tags->>'Project', SUM(unblended_cost)
+                        FROM cost_daily_facts GROUP BY 1, 2, 3 ORDER BY 1""").fetchall()
+    assert got == [("-", "unallocated", None, Decimal("3.00")), ("OLO-ORDERS", "direct", "OLO-ORDERS", Decimal("3.00")),
+                   ("TMS", "direct", "TMS", Decimal("5.00"))]

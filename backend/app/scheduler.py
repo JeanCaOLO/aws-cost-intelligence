@@ -60,7 +60,8 @@ def job_pricing_sync() -> None:
 def job_ce_sync() -> None:
     from app.ingestion.cost_explorer_sync import sync
 
-    log.info("Cost Explorer -> %s", sync())
+    # Mes en curso y anterior (AWS sigue ajustando el cerrado); el histórico ya quedó cargado.
+    log.info("Cost Explorer -> %s", sync(months=2))
 
 
 def job_inventory_sync() -> None:

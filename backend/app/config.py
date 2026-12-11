@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     cur_prefix: str = "cur2/finops-cur2"
     # Etiqueta de costo (CUR 2.0: user_<tag>) que asigna cada línea a un proyecto
     project_tag_key: str = "user_project"
+    # Etiqueta de asignación de costos (activa en la cuenta de administración) para Cost Explorer.
+    # Vacío = no asignar por proyecto.
+    cost_explorer_project_tag_key: str = "Project"
 
     # Capa live
     live_queue_url: str = ""

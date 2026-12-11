@@ -60,7 +60,7 @@ SELECT id, 'admin' FROM auth.users WHERE email = '<correo>';
 # Backend (Python 3.12)
 cd backend
 py -3.12 -m venv .venv && .venv/Scripts/python -m pip install -r requirements-dev.txt
-.venv/Scripts/python -m pytest          # 50 pruebas; las de integración levantan PostgreSQL 16 embebido (pgserver)
+.venv/Scripts/python -m pytest          # 52 pruebas; las de integración levantan PostgreSQL 16 embebido (pgserver)
 cp .env.example .env                    # completar con los datos del proyecto Supabase
 .venv/Scripts/uvicorn app.main:app --reload
 
@@ -96,7 +96,12 @@ python -m app.ingestion.live_sqs_worker --recompute       # tasa por hora a part
   pisan un periodo ya conciliado desde el CUR (`bill_reconciliation`): cuando llega el CUR, manda el CUR.
 - Solo se cargan días cerrados (el día en curso viene incompleto).
 - Con `FINOPS_DIRECT_ACCOUNT_SYNC=true` el scheduler las repite solo (costos diario, inventario cada 6 h).
-- No hay asignación por proyecto todavía (todo queda como *sin asignar*); la conciliación se llena con el CUR.
+- Asignación por proyecto con la etiqueta de costos `FINOPS_COST_EXPLORER_PROJECT_TAG_KEY` (por defecto
+  `Project`; tiene que estar activada como *cost allocation tag* en la cuenta de administración). AWS solo
+  asigna desde que la etiqueta existe en el recurso y está activa; lo demás queda *sin proyecto*.
+- La conciliación se llena con el CUR.
+- Para crear la exportación CUR 2.0 con un usuario de despliegue, adjuntarle
+  `infra/iam/data-exports-deployer-policy.json`.
 
 ## Despliegue en AWS (orden)
 

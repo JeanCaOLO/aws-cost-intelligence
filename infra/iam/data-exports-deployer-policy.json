@@ -1,0 +1,27 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "FinOpsDataExportsCur2",
+      "Effect": "Allow",
+      "Action": [
+        "bcm-data-exports:CreateExport",
+        "bcm-data-exports:UpdateExport",
+        "bcm-data-exports:DeleteExport",
+        "bcm-data-exports:GetExport",
+        "bcm-data-exports:ListExports",
+        "bcm-data-exports:GetExecution",
+        "bcm-data-exports:ListExecutions",
+        "bcm-data-exports:ListTables",
+        "bcm-data-exports:GetTable",
+        "bcm-data-exports:TagResource",
+        "bcm-data-exports:UntagResource",
+        "bcm-data-exports:ListTagsForResource",
+        "cur:PutReportDefinition",
+        "cur:DescribeReportDefinitions",
+        "cur:DeleteReportDefinition"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

@@ -8,13 +8,18 @@ que sirve para poblar el dashboard mientras tanto.
 - Un periodo que ya fue cargado y conciliado desde el CUR (``bill_reconciliation``) NO se toca:
   el CUR es la fuente oficial y siempre gana.
 - Cada carga reemplaza por completo las filas de Cost Explorer de los periodos que abarca.
-- Cada página de Cost Explorer cuesta USD 0.01; una carga típica son unas pocas solicitudes.
+- Con una etiqueta de asignación de costos activa (por defecto ``Project``), el uso se consulta por
+  cada valor de la etiqueta más los recursos sin ella, y cada fila queda con ``assigned_project``.
+  Impuestos y créditos no llevan etiqueta y quedan sin asignar.
+- Cada página de Cost Explorer cuesta USD 0.01: unas 2 por proyecto y periodo cargado. El scheduler
+  recarga solo el mes en curso y el anterior; el histórico se carga una vez a mano.
 
 Uso:  python -m app.ingestion.cost_explorer_sync --months 6
 """
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import re
 from dataclasses import dataclass
@@ -64,6 +69,7 @@ class FactRow:
     usage_amount: Decimal
     unblended: Decimal
     net_amortized: Decimal
+    project: str | None = None
 
     @property
     def billing_period(self) -> date:
@@ -84,24 +90,44 @@ def _amount(metrics: dict, name: str) -> Decimal:
     return Decimal(metrics.get(name, {}).get("Amount", "0"))
 
 
-def fetch_rows(ce, account_id: str, start: date, end: date) -> list[FactRow]:
-    """Dos consultas: uso (servicio × usage type) y el resto de cargos (servicio × tipo de registro).
+def tag_values(ce, tag_key: str, period: dict[str, str]) -> list[str]:
+    """Valores de la etiqueta con costo en el periodo ("" = recursos sin la etiqueta, se omite)."""
+    values: list[str] = []
+    token = None
+    while True:
+        resp = ce.get_tags(TimePeriod=period, TagKey=tag_key, **({"NextPageToken": token} if token else {}))
+        values += [v for v in resp.get("Tags", []) if v]
+        token = resp.get("NextPageToken")
+        if not token:
+            return values
 
-    Separarlas evita contar dos veces y permite que la suma cuadre con el total de Cost Explorer.
+
+def fetch_rows(ce, account_id: str, start: date, end: date, tag_key: str | None = None) -> list[FactRow]:
+    """Uso (servicio × usage type, por proyecto) y el resto de cargos (servicio × tipo de registro).
+
+    Separarlos evita contar dos veces; cada línea de uso cae en un solo valor de la etiqueta o en
+    "sin etiqueta", así que la suma cuadra con el total de Cost Explorer.
     """
     period = {"Start": start.isoformat(), "End": end.isoformat()}
     rows: list[FactRow] = []
 
     usage_filter = {"Dimensions": {"Key": "RECORD_TYPE", "Values": ["Usage"]}}
-    for page in _pages(ce, TimePeriod=period, Granularity="DAILY", Metrics=METRICS, Filter=usage_filter,
-                       GroupBy=[{"Type": "DIMENSION", "Key": "SERVICE"}, {"Type": "DIMENSION", "Key": "USAGE_TYPE"}]):
-        for day in page["ResultsByTime"]:
-            d = date.fromisoformat(day["TimePeriod"]["Start"])
-            for g in day.get("Groups", []):
-                service, usage_type = g["Keys"]
-                rows.append(FactRow(d, account_id, region_from_usage_type(usage_type, "us-east-1"), service,
-                                    usage_type, "Usage", _amount(g["Metrics"], "UsageQuantity"),
-                                    _amount(g["Metrics"], "UnblendedCost"), _amount(g["Metrics"], "NetAmortizedCost")))
+    slices: list[tuple[str | None, dict]] = [(None, usage_filter)]
+    if tag_key:
+        slices = [(v, {"And": [usage_filter, {"Tags": {"Key": tag_key, "Values": [v], "MatchOptions": ["EQUALS"]}}]})
+                  for v in tag_values(ce, tag_key, period)]
+        slices.append((None, {"And": [usage_filter, {"Tags": {"Key": tag_key, "MatchOptions": ["ABSENT"]}}]}))
+    for project, flt in slices:
+        for page in _pages(ce, TimePeriod=period, Granularity="DAILY", Metrics=METRICS, Filter=flt,
+                           GroupBy=[{"Type": "DIMENSION", "Key": "SERVICE"}, {"Type": "DIMENSION", "Key": "USAGE_TYPE"}]):
+            for day in page["ResultsByTime"]:
+                d = date.fromisoformat(day["TimePeriod"]["Start"])
+                for g in day.get("Groups", []):
+                    service, usage_type = g["Keys"]
+                    rows.append(FactRow(d, account_id, region_from_usage_type(usage_type, "us-east-1"), service,
+                                        usage_type, "Usage", _amount(g["Metrics"], "UsageQuantity"),
+                                        _amount(g["Metrics"], "UnblendedCost"), _amount(g["Metrics"], "NetAmortizedCost"),
+                                        project))
 
     other_filter = {"Not": usage_filter}
     for page in _pages(ce, TimePeriod=period, Granularity="DAILY", Metrics=METRICS, Filter=other_filter,
@@ -120,7 +146,8 @@ def cur_owned_periods(pg: psycopg.Connection) -> set[date]:
     return {r[0] for r in pg.execute("SELECT billing_period FROM public.bill_reconciliation").fetchall()}
 
 
-def load_rows(pg: psycopg.Connection, account_id: str, periods: Iterable[date], rows: list[FactRow]) -> dict[str, Any]:
+def load_rows(pg: psycopg.Connection, account_id: str, periods: Iterable[date], rows: list[FactRow],
+              tag_key: str | None = None) -> dict[str, Any]:
     """Reemplaza, en una transacción, las filas de Cost Explorer de la cuenta en los periodos dados."""
     skip = cur_owned_periods(pg)
     target = sorted(p for p in set(periods) if p not in skip)
@@ -133,14 +160,17 @@ def load_rows(pg: psycopg.Connection, account_id: str, periods: Iterable[date], 
         with pg.cursor().copy(
             """COPY public.cost_daily_facts (billing_period, usage_date, account_id, region, service_code,
                    usage_type, operation, line_item_type, usage_amount, unblended_cost, net_amortized_cost,
-                   allocation_method) FROM STDIN"""
+                   allocation_method, assigned_project, tags) FROM STDIN"""
         ) as cp:
             for r in keep:
                 cp.write_row((r.billing_period, r.usage_date, r.account_id, r.region, r.service[:64],
                               r.usage_type[:255], SOURCE, r.line_item_type[:64], r.usage_amount,
-                              r.unblended, r.net_amortized, "unallocated"))
+                              r.unblended, r.net_amortized, "direct" if r.project else "unallocated",
+                              r.project[:128] if r.project else None,
+                              json.dumps({tag_key: r.project} if r.project and tag_key else {})))
     return {"periods": [p.isoformat() for p in target], "skipped_cur_periods": sorted(p.isoformat() for p in skip),
-            "rows": len(keep), "unblended": float(sum(r.unblended for r in keep))}
+            "rows": len(keep), "unblended": float(sum(r.unblended for r in keep)),
+            "projects": sorted({r.project for r in keep if r.project})}
 
 
 def account_name(session: boto3.Session, account_id: str) -> str:
@@ -181,18 +211,19 @@ def month_starts(today: date, months: int) -> list[date]:
 
 
 def sync(months: int = 6, environment: str = "sandbox", session: boto3.Session | None = None,
-         today: date | None = None) -> dict[str, Any]:
+         today: date | None = None, tag_key: str | None = None) -> dict[str, Any]:
     session = session or boto3.Session()
     today = today or date.today()
+    tag_key = tag_key if tag_key is not None else get_settings().cost_explorer_project_tag_key
     account_id = session.client("sts").get_caller_identity()["Account"]
     periods = month_starts(today, months)
     # Fin exclusivo = hoy: solo días cerrados. El día en curso viene incompleto y subestimaría
     # la tasa por hora que se calcula a partir del último día cargado.
-    rows = fetch_rows(session.client("ce", region_name="us-east-1"), account_id, periods[0], today)
+    rows = fetch_rows(session.client("ce", region_name="us-east-1"), account_id, periods[0], today, tag_key or None)
     with psycopg.connect(get_settings().psycopg_dsn) as pg:
         upsert_account(pg, account_id, account_name(session, account_id), environment)
         pg.commit()
-        result = load_rows(pg, account_id, periods, rows)
+        result = load_rows(pg, account_id, periods, rows, tag_key or None)
     result["account_id"] = account_id
     return result
 
