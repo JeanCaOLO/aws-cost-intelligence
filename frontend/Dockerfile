@@ -8,7 +8,7 @@
 #     -t aws-cost-frontend .
 
 # ---- build: corre en la arquitectura del builder; la salida (HTML/JS/CSS) es independiente de la plataforma ----
-FROM --platform=$BUILDPLATFORM node:22-alpine AS build
+FROM --platform=$BUILDPLATFORM node:26-alpine AS build
 WORKDIR /app
 
 COPY package.json package-lock.json ./
