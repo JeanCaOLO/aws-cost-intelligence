@@ -13,6 +13,8 @@ export interface AuthContextValue {
   /** El usuario llegó desde un enlace de invitación/recuperación y debe definir contraseña. */
   passwordSetupRequired: boolean
   signIn: (email: string, password: string) => Promise<string | null>
+  /** Redirige a Google; solo devuelve si no se pudo iniciar (mensaje de error). */
+  signInWithGoogle: () => Promise<string | null>
   signOut: () => Promise<void>
   sendPasswordReset: (email: string) => Promise<string | null>
   updatePassword: (password: string) => Promise<string | null>

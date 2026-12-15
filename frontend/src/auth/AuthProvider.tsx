@@ -74,6 +74,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return error ? translateAuthError(error) : null
   }, [])
 
+  const signInWithGoogle = useCallback(async () => {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: `${window.location.origin}/`, queryParams: { prompt: 'select_account' } },
+    })
+    return error ? translateAuthError(error) : null
+  }, [])
+
   const signOut = useCallback(async () => {
     await supabase.auth.signOut()
   }, [])
@@ -106,12 +114,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       membershipError: membershipKey ? current.error : null,
       passwordSetupRequired: passwordSetupRequired && session !== null,
       signIn,
+      signInWithGoogle,
       signOut,
       sendPasswordReset,
       updatePassword,
       recheckMembership,
     }
-  }, [initializing, session, membershipKey, membership, passwordSetupRequired, signIn, signOut, sendPasswordReset, updatePassword, recheckMembership])
+  }, [initializing, session, membershipKey, membership, passwordSetupRequired, signIn, signInWithGoogle, signOut, sendPasswordReset, updatePassword, recheckMembership])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
