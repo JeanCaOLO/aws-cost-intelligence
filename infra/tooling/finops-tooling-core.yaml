@@ -5,6 +5,8 @@ Description: >-
   del host y nodo ARM t4g.medium con Docker Compose. La base de datos y la autenticacion viven en
   Supabase; el host solo necesita salida HTTPS (sin puertos de entrada: acceso via Tailscale /
   Cloudflare Tunnel y administracion via SSM Session Manager).
+  Opcional (PublicAccess=cloudfront): link HTTPS publico con CloudFront + VPC origin; el host sigue
+  sin puertos abiertos a internet (CloudFront entra por una ENI privada dentro de la VPC).
   Desplegar PRIMERO (antes de cur-export y del StackSet), porque ellos referencian FinOpsPlatformHostRole.
 
 Parameters:
@@ -40,6 +42,28 @@ Parameters:
     Type: Number
     Default: 20
     MinValue: 20
+  VpcCidr:
+    Type: String
+    Default: ""
+    Description: CIDR de la VPC (solo con PublicAccess=cloudfront; la ENI de CloudFront entra desde ahi)
+  PublicAccess:
+    Type: String
+    AllowedValues: ["none", "cloudfront"]
+    Default: "none"
+    Description: >-
+      none = solo Tailscale / Cloudflare Tunnel. cloudfront = distribucion CloudFront con VPC origin
+      hacia el puerto 80 del host (nginx del frontend, que reenvia /api/ a la API del simulador).
+  EnableDirectAccountSync:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "false"
+    Description: >-
+      Permisos de solo lectura (describe/list, sin leer datos) para FINOPS_DIRECT_ACCOUNT_SYNC=true:
+      inventario y Cost Explorer de la propia cuenta.
+
+Conditions:
+  UseCloudFront: !Equals [!Ref PublicAccess, "cloudfront"]
+  DirectAccountSync: !Equals [!Ref EnableDirectAccountSync, "true"]
 
 Resources:
   # ------------------------------------------------------------------ Capa live
@@ -205,6 +229,64 @@ Resources:
                   - "cloudwatch:GetMetricData"
                   - "ce:GetCostAndUsage"
                 Resource: "*"
+              - Sid: ReadDeployArtifacts
+                Effect: Allow
+                Action: "s3:GetObject"
+                Resource: !Sub "${DeployBucket.Arn}/*"
+              - Sid: ReadHostConfig
+                Effect: Allow
+                Action: ["ssm:GetParameter", "ssm:GetParameters"]
+                Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/finops/*"
+
+  # Inventario y Cost Explorer directos de esta cuenta (aws_inventory_sync / cost_explorer_sync)
+  DirectAccountSyncPolicy:
+    Type: AWS::IAM::RolePolicy
+    Condition: DirectAccountSync
+    Properties:
+      RoleName: !Ref FinOpsPlatformHostRole
+      PolicyName: FinOpsDirectAccountSync
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action:
+              - "ec2:DescribeInstances"
+              - "ec2:DescribeVolumes"
+              - "ec2:DescribeNatGateways"
+              - "ec2:DescribeAddresses"
+              - "rds:DescribeDBInstances"
+              - "rds:DescribeDBClusters"
+              - "lambda:ListFunctions"
+              - "elasticloadbalancing:DescribeLoadBalancers"
+              - "s3:ListAllMyBuckets"
+              - "s3:GetBucketLocation"
+              - "tag:GetResources"
+              - "cloudwatch:GetMetricStatistics"
+              - "ce:GetCostAndUsage"
+              - "iam:ListAccountAliases"
+              - "organizations:DescribeAccount"
+            Resource: "*"
+
+  # Codigo fuente (git archive) que el host descarga al desplegar; los .env van en SSM /finops/*
+  DeployBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "finops-deploy-${AWS::AccountId}"
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-old-releases
+            Status: Enabled
+            ExpirationInDays: 30
 
   HostInstanceProfile:
     Type: AWS::IAM::InstanceProfile
@@ -250,6 +332,77 @@ Resources:
           usermod -aG docker ssm-user || true
           mkdir -p /opt/finops
 
+  # ------------------------------------------------------------------ Acceso publico (opcional)
+  HostHttpFromVpc:
+    Type: AWS::EC2::SecurityGroupIngress
+    Condition: UseCloudFront
+    Properties:
+      GroupId: !Ref HostSecurityGroup
+      IpProtocol: tcp
+      FromPort: 80
+      ToPort: 80
+      CidrIp: !Ref VpcCidr
+      Description: CloudFront VPC origin (ENI privada en la VPC); sin entrada desde internet
+
+  HostVpcOrigin:
+    Type: AWS::CloudFront::VpcOrigin
+    Condition: UseCloudFront
+    Properties:
+      VpcOriginEndpointConfig:
+        Name: finops-platform-host
+        Arn: !Sub "arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:instance/${HostInstance}"
+        HTTPPort: 80
+        HTTPSPort: 443
+        OriginProtocolPolicy: http-only
+
+  # /api/*: sin cache efectiva (TTL 0) pero con Authorization en la clave para que llegue al origen
+  ApiCachePolicy:
+    Type: AWS::CloudFront::CachePolicy
+    Condition: UseCloudFront
+    Properties:
+      CachePolicyConfig:
+        Name: finops-api-passthrough
+        MinTTL: 0
+        DefaultTTL: 0
+        MaxTTL: 1
+        ParametersInCacheKeyAndForwardedToOrigin:
+          EnableAcceptEncodingGzip: true
+          EnableAcceptEncodingBrotli: true
+          HeadersConfig:
+            HeaderBehavior: whitelist
+            Headers: [Authorization]
+          CookiesConfig: { CookieBehavior: none }
+          QueryStringsConfig: { QueryStringBehavior: all }
+
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Condition: UseCloudFront
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: AWS Cost Intelligence
+        HttpVersion: http2and3
+        PriceClass: PriceClass_100
+        Origins:
+          - Id: host
+            DomainName: !GetAtt HostInstance.PrivateDnsName
+            VpcOriginConfig:
+              VpcOriginId: !Ref HostVpcOrigin
+        DefaultCacheBehavior:
+          TargetOriginId: host
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6          # Managed-CachingOptimized
+        CacheBehaviors:
+          - PathPattern: /api/*
+            TargetOriginId: host
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: !Ref ApiCachePolicy
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+
 Outputs:
   LiveEventBusArn:
     Value: !GetAtt LiveEventBus.Arn
@@ -261,3 +414,9 @@ Outputs:
     Value: !GetAtt FinOpsPlatformHostRole.Arn
   HostInstanceId:
     Value: !Ref HostInstance
+  DeployBucketName:
+    Value: !Ref DeployBucket
+  AppUrl:
+    Condition: UseCloudFront
+    Value: !Sub "https://${Distribution.DomainName}"
+    Description: Link publico (CloudFront); agregarlo a FINOPS_CORS_ORIGINS y a las URLs de Supabase Auth

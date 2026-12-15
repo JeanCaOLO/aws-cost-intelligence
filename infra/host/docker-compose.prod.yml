@@ -46,7 +46,8 @@ services:
         VITE_SIMULATOR_API_URL: ${VITE_SIMULATOR_API_URL}
     image: finops-frontend:latest
     restart: unless-stopped
-    ports: ["127.0.0.1:8080:80"]
+    # FRONTEND_PUBLISH=80:80 con CloudFront VPC origin (el Security Group solo admite la VPC)
+    ports: ["${FRONTEND_PUBLISH:-127.0.0.1:8080}:80"]
 
   cloudflared:
     profiles: ["tunnel"]
