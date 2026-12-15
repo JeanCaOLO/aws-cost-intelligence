@@ -42,10 +42,18 @@ Parameters:
     Type: Number
     Default: 20
     MinValue: 20
-  VpcCidr:
+  CloudFrontOriginFacingPrefixListId:
+    Type: String
+    Default: pl-3b927c52
+    Description: >-
+      Prefix list administrada com.amazonaws.global.cloudfront.origin-facing (pl-3b927c52 en us-east-1).
+      Se usa en el primer despliegue, antes de que exista el SG de servicio de los VPC origins.
+  VpcOriginServiceSgId:
     Type: String
     Default: ""
-    Description: CIDR de la VPC (solo con PublicAccess=cloudfront; la ENI de CloudFront entra desde ahi)
+    Description: >-
+      ID de CloudFront-VPCOrigins-Service-SG (lo crea CloudFront junto con el VPC origin). Si se indica,
+      el puerto 80 solo admite ese grupo, mas restrictivo que la prefix list.
   PublicAccess:
     Type: String
     AllowedValues: ["none", "cloudfront"]
@@ -64,6 +72,7 @@ Parameters:
 Conditions:
   UseCloudFront: !Equals [!Ref PublicAccess, "cloudfront"]
   DirectAccountSync: !Equals [!Ref EnableDirectAccountSync, "true"]
+  HasVpcOriginServiceSg: !Not [!Equals [!Ref VpcOriginServiceSgId, ""]]
 
 Resources:
   # ------------------------------------------------------------------ Capa live
@@ -268,6 +277,7 @@ Resources:
               - "tag:GetResources"
               - "cloudwatch:GetMetricStatistics"
               - "ce:GetCostAndUsage"
+              - "ce:GetTags"
               - "iam:ListAccountAliases"
               - "organizations:DescribeAccount"
             Resource: "*"
@@ -338,7 +348,9 @@ Resources:
           mkdir -p /opt/finops
 
   # ------------------------------------------------------------------ Acceso publico (opcional)
-  HostHttpFromVpc:
+  # El trafico del VPC origin no llega con IP de la VPC: se admite el SG de servicio de CloudFront
+  # (o, en el primer despliegue, la prefix list origin-facing). Nada mas puede entrar.
+  HostHttpFromCloudFront:
     Type: AWS::EC2::SecurityGroupIngress
     Condition: UseCloudFront
     Properties:
@@ -346,8 +358,9 @@ Resources:
       IpProtocol: tcp
       FromPort: 80
       ToPort: 80
-      CidrIp: !Ref VpcCidr
-      Description: CloudFront VPC origin (ENI privada en la VPC); sin entrada desde internet
+      SourceSecurityGroupId: !If [HasVpcOriginServiceSg, !Ref VpcOriginServiceSgId, !Ref "AWS::NoValue"]
+      SourcePrefixListId: !If [HasVpcOriginServiceSg, !Ref "AWS::NoValue", !Ref CloudFrontOriginFacingPrefixListId]
+      Description: CloudFront VPC origin; sin entrada directa desde internet
 
   HostVpcOrigin:
     Type: AWS::CloudFront::VpcOrigin

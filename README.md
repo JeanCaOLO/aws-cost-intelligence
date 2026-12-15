@@ -119,6 +119,27 @@ python -m app.ingestion.live_sqs_worker --recompute       # tasa por hora a part
 4. En el host (SSM Session Manager): clonar el repo en `/opt/finops`, crear `backend/.env` e
    `infra/host/.env` y ejecutar `docker compose -f infra/host/docker-compose.prod.yml --env-file infra/host/.env up -d --build`.
 
+### Despliegue actual (cuenta 758837481569, una sola cuenta)
+
+Link: **https://d1omnyzdds7bdv.cloudfront.net** — stack `finops-tooling` (us-east-1) con
+`PublicAccess=cloudfront`: CloudFront → VPC origin → nginx del host (puerto 80), que reenvía `/api/` a la
+API. El host no admite conexiones directas desde internet: solo el SG de servicio de CloudFront
+(`VpcOriginServiceSgId`, que CloudFront crea con el VPC origin; en el primer despliegue se usa la prefix
+list origin-facing y luego se redespliega con el ID del SG).
+
+```bash
+aws cloudformation deploy --region us-east-1 --stack-name finops-tooling \
+  --template-file infra/tooling/finops-tooling-core.yaml --capabilities CAPABILITY_NAMED_IAM \
+  --parameter-overrides AwsOrganizationId=o-g9uek28adv ManagementAccountId=758837481569 \
+    VpcId=vpc-0341b203e61875261 SubnetId=subnet-05a9b17222f5961f2 RouteTableIds=rtb-088dc6f26d5a63602 \
+    PublicAccess=cloudfront EnableDirectAccountSync=true VpcOriginServiceSgId=sg-0eb3a524a9d016cf9
+```
+
+Nueva versión: los `.env` viven en SSM (`/finops/backend-env`, `/finops/host-env`, SecureString) y el
+código se sube como `git archive` al bucket `finops-deploy-<cuenta>`; luego, por SSM Run Command en el
+host, `infra/host/deploy-release.sh s3://finops-deploy-<cuenta>/releases/<sha>.tar.gz`.
+En `/finops/host-env`: `VITE_SIMULATOR_API_URL=/api/v1` y `FRONTEND_PUBLISH=0.0.0.0:80`.
+
 ## Estado del roadmap
 
 | Semanas | Alcance | Estado |
