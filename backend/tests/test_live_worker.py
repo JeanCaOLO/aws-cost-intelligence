@@ -109,6 +109,18 @@ def test_burn_rate_baseline_plus_live_deltas_and_spike(conn, pg):
     assert recompute_burn_rate(conn, datetime(2026, 12, 9, 10, tzinfo=timezone.utc))["spike_alert"] is False
 
 
+def test_burn_rate_uses_last_complete_day_and_billed_cost(conn, pg):
+    # El 9 está a medias: cuenta el 8, sin el uso cubierto por Savings Plans (+12 y −12).
+    pg.execute("""INSERT INTO cost_daily_facts (billing_period, usage_date, account_id, service_code, usage_type,
+                      line_item_type, unblended_cost) VALUES
+                  ('2026-12-01', '2026-12-08', %(a)s, 'AmazonEC2', 'Box', 'Usage', 48),
+                  ('2026-12-01', '2026-12-08', %(a)s, 'AmazonEC2', 'Box', 'SavingsPlanCoveredUsage', 12),
+                  ('2026-12-01', '2026-12-08', %(a)s, 'AmazonEC2', 'Box', 'SavingsPlanNegation', -12),
+                  ('2026-12-01', '2026-12-09', %(a)s, 'AmazonEC2', 'Box', 'Usage', 6)""", {"a": A1})
+    burn = recompute_burn_rate(conn, datetime(2026, 12, 9, 10, tzinfo=timezone.utc))
+    assert burn["current_hourly_usd"] == Decimal("2")
+
+
 def test_superseded_hours_are_not_overwritten(conn, pg):
     hour = datetime(2026, 12, 9, 10, tzinfo=timezone.utc)
     pg.execute("""INSERT INTO live_hourly_burn_rate (snapshot_hour, account_id, service_code, estimated_hourly_usd, status)

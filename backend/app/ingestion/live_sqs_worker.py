@@ -201,12 +201,20 @@ def process_event(conn: Connection, event: dict[str, Any], prices: PriceBook) ->
 
 
 RECOMPUTE_SQL = """
--- Último día por cuenta: el CUR y Cost Explorer no llegan al mismo día.
-WITH cutoff AS (SELECT account_id, MAX(usage_date) AS d FROM public.cost_daily_facts GROUP BY 1),
+-- Último día completo por cuenta (el CUR y Cost Explorer no llegan al mismo día): el más reciente
+-- cargado suele estar a medias, así que se usa el anterior; con un solo día cargado, ese.
+WITH last_day AS (SELECT account_id, MAX(usage_date) AS d FROM public.cost_daily_facts GROUP BY 1),
+cutoff AS (
+    SELECT l.account_id, COALESCE(
+        (SELECT MAX(f.usage_date) FROM public.cost_daily_facts f WHERE f.account_id = l.account_id AND f.usage_date < l.d),
+        l.d) AS d
+    FROM last_day l
+),
 baseline AS (
     SELECT f.account_id, f.service_code, SUM(f.unblended_cost) / 24 AS hourly
     FROM public.cost_daily_facts f JOIN cutoff ON cutoff.account_id = f.account_id AND cutoff.d = f.usage_date
-    WHERE f.line_item_type IN ('Usage', 'DiscountedUsage', 'SavingsPlanCoveredUsage')
+    -- Con la negación, el uso cubierto por Savings Plans no se cuenta a precio de lista (= costo facturado).
+    WHERE f.line_item_type IN ('Usage', 'DiscountedUsage', 'SavingsPlanCoveredUsage', 'SavingsPlanNegation')
     GROUP BY 1, 2
 ),
 deltas AS (
