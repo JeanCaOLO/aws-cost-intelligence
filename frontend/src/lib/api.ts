@@ -37,17 +37,24 @@ export interface Membership {
   role: 'viewer' | 'admin'
   /** Entró con una contraseña temporal: la RLS no muestra datos hasta que la cambie. */
   mustChangePassword: boolean
+  /** Cuentas asignadas (un admin ve todas y normalmente no tiene ninguna). */
+  accountIds: string[]
 }
 
 /** Membresía del usuario, o null si no está en finops_members. */
 export async function fetchMembership(userId: string): Promise<Membership | null> {
-  const { data, error } = await supabase
-    .from('finops_members')
-    .select('role, must_change_password')
-    .eq('user_id', userId)
-    .maybeSingle()
+  const [member, accounts] = await Promise.all([
+    supabase.from('finops_members').select('role, must_change_password').eq('user_id', userId).maybeSingle(),
+    supabase.from('finops_member_accounts').select('account_id').eq('user_id', userId),
+  ])
+  const error = member.error ?? accounts.error
   if (error) fail('No se pudo verificar la membresía FinOps', error)
-  return data ? { role: data.role, mustChangePassword: data.must_change_password } : null
+  if (!member.data) return null
+  return {
+    role: member.data.role,
+    mustChangePassword: member.data.must_change_password,
+    accountIds: (accounts.data ?? []).map((a) => a.account_id),
+  }
 }
 
 export async function fetchIsAdmin(): Promise<boolean> {

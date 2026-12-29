@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { useAuth } from '../auth/context'
-import { OloMark, ProductLockup } from './brand'
+import { MayoreoMark, OloMark, ProductLockup } from './brand'
 import {
   IconAccounts,
   IconCosts,
@@ -15,6 +15,7 @@ import {
 } from './icons'
 import { Spinner } from './ui'
 import { useAccountFilter, withAccount } from '../lib/useAccountFilter'
+import { useApplyBrand, useBrand } from '../lib/useBrand'
 
 type NavItem = { to: string; label: string; icon: (p: { size?: number; className?: string }) => ReactNode; end?: boolean; adminOnly?: boolean; byAccount?: boolean }
 
@@ -148,7 +149,66 @@ function SidebarContent({ onNavigate, onClose }: { onNavigate?: () => void; onCl
   )
 }
 
+/** Barra lateral de Mayoreo: blanca, 236px, isotipo de 32px centrado y ficha de usuario abajo. */
+function MayoreoSidebar({ onNavigate, onClose }: { onNavigate?: () => void; onClose?: () => void }) {
+  const { user, isAdmin, signOut } = useAuth()
+  const { accountId } = useAccountFilter()
+  return (
+    <div className="relative flex h-full flex-col gap-6 border-r border-linea bg-white px-4 py-6">
+      <div className="flex h-8 items-center justify-center">
+        <MayoreoMark className="h-8" />
+      </div>
+      {onClose && (
+        <button type="button" onClick={onClose} aria-label="Cerrar menú" className="absolute top-6 right-3 rounded-lg p-1.5 text-slate-600 hover:bg-slate-100">
+          <IconX size={18} />
+        </button>
+      )}
+      <nav className="scroll-fino flex-1 overflow-y-auto" aria-label="Navegación principal">
+        <ul className="space-y-1">
+          {NAV_GROUPS.flatMap((g) => g.items)
+            .filter((i) => isAdmin || !i.adminOnly)
+            .map(({ to, label, icon: Icon, end, byAccount }) => (
+              <li key={to}>
+                <NavLink
+                  to={byAccount ? withAccount(to, accountId) : to}
+                  end={end}
+                  onClick={onNavigate}
+                  className={({ isActive }) =>
+                    `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ${
+                      isActive ? 'bg-marca font-semibold text-black' : 'text-slate-700 hover:bg-slate-100 hover:text-black'
+                    }`
+                  }
+                >
+                  <Icon size={18} />
+                  {label}
+                </NavLink>
+              </li>
+            ))}
+        </ul>
+      </nav>
+      <div className="flex items-center gap-3 border-t border-linea pt-4">
+        <div aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-marca text-xs font-semibold text-black">
+          {initials(user?.email)}
+        </div>
+        <div className="min-w-0 flex-1 leading-tight">
+          <div className="truncate text-sm font-semibold text-carbon" title={user?.email ?? ''}>
+            {user?.email?.split('@')[0]}
+          </div>
+          <div className="text-xs text-slate-500">{isAdmin ? 'Administrador' : 'Solo lectura'}</div>
+        </div>
+        <button type="button" onClick={() => void signOut()} title="Cerrar sesión" aria-label="Cerrar sesión" className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 hover:text-black">
+          <IconLogout size={17} />
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export function Layout() {
+  const brand = useBrand()
+  const mayoreo = brand === 'mayoreo'
+  useApplyBrand(brand)
+  const Sidebar = mayoreo ? MayoreoSidebar : SidebarContent
   const [mobileOpen, setMobileOpen] = useState(false)
   const location = useLocation()
 
@@ -165,8 +225,8 @@ export function Layout() {
   return (
     <div className="flex h-full">
       {/* Barra lateral fija (escritorio) */}
-      <aside className="hidden w-[17rem] shrink-0 lg:block">
-        <SidebarContent />
+      <aside className={`hidden shrink-0 lg:block ${mayoreo ? 'w-[236px]' : 'w-[17rem]'}`}>
+        <Sidebar />
       </aside>
 
       {/* Menú lateral deslizable (móvil / tablet) */}
@@ -179,31 +239,37 @@ export function Layout() {
             onClick={() => setMobileOpen(false)}
           />
           <div className="animate-deslizar relative h-full w-72 max-w-[85vw] shadow-2xl">
-            <SidebarContent onNavigate={() => setMobileOpen(false)} onClose={() => setMobileOpen(false)} />
+            <Sidebar onNavigate={() => setMobileOpen(false)} onClose={() => setMobileOpen(false)} />
           </div>
         </div>
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Barra superior (móvil / tablet) */}
-        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-white/10 bg-carbon px-4 py-3 lg:hidden">
+        <header
+          className={`sticky top-0 z-30 flex items-center gap-3 border-b px-4 py-3 lg:hidden ${mayoreo ? 'border-linea bg-white text-carbon' : 'border-white/10 bg-carbon text-white'}`}
+        >
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
             aria-label="Abrir menú"
             aria-expanded={mobileOpen}
-            className="rounded-lg p-1.5 text-slate-300 hover:bg-white/10 hover:text-white"
+            className={`rounded-lg p-1.5 ${mayoreo ? 'text-slate-700 hover:bg-slate-100' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}
           >
             <IconMenu size={20} />
           </button>
-          <OloMark className="h-5 w-auto text-white" title="OLO" />
-          <span className="truncate text-sm font-semibold text-white">AWS Cost Intelligence</span>
+          {mayoreo ? <MayoreoMark className="h-6" /> : <OloMark className="h-5 w-auto text-white" title="OLO" />}
+          <span className="truncate text-sm font-semibold">AWS Cost Intelligence</span>
         </header>
 
         <main className="scroll-fino min-w-0 flex-1 overflow-y-auto">
           {/* Franja de marca */}
-          <div aria-hidden="true" className="h-1 bg-gradient-to-r from-marca via-marca-600 to-marca-800" />
-          <div key={location.pathname} className="animate-aparecer mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+          {!mayoreo && <div aria-hidden="true" className="h-1 bg-gradient-to-r from-marca via-marca-600 to-marca-800" />}
+          {/* La marca va en la clave: al cambiarla se vuelve a pintar todo con su formato de cifras. */}
+          <div
+            key={`${brand}:${location.pathname}`}
+            className={mayoreo ? 'p-4 sm:p-8' : 'animate-aparecer mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8'}
+          >
             <Suspense fallback={<Spinner />}>
               <Outlet />
             </Suspense>

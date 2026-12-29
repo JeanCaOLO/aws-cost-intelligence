@@ -259,7 +259,7 @@ export default function CostsPage() {
       <PageHeader
         eyebrow="Facturación oficial"
         title="Costos"
-        subtitle="Facturación oficial CUR 2.0 conciliada: desglose por servicio, cuenta y proyecto."
+        subtitle="Costos facturados por AWS: desglose por servicio, cuenta y proyecto."
         actions={
           <>
             <AccountFilter />
@@ -321,7 +321,7 @@ export default function CostsPage() {
         <Card>
           <EmptyState
             title="Todavía no hay costos cargados"
-            description="La tabla cost_daily_facts está vacía. Cuando el ETL de CUR 2.0 procese el primer corte (8–24 h tras activar Data Exports), aquí verás el 100% de la factura desglosada."
+            description="La tabla cost_daily_facts está vacía. Cuando el ETL de CUR 2.0 procese el primer corte (8–24 h tras activar Data Exports), aquí aparecerá el 100% de la factura desglosada."
           />
         </Card>
       ) : (
@@ -375,7 +375,7 @@ export default function CostsPage() {
               className="2xl:col-span-3"
               title="Desglose"
               subtitle={`${METRIC_LABEL[metric]} · ordenado de mayor a menor${
-                dimension === 'service' ? ' · expande un servicio para ver sus proyectos' : dimension === 'project' ? ' · expande un proyecto para ver sus servicios' : ''
+                dimension === 'service' ? ' · al expandir un servicio se ven sus proyectos' : dimension === 'project' ? ' · al expandir un proyecto se ven sus servicios' : ''
               }`}
               actions={
                 <SegmentedControl label="Dimensión del desglose" value={dimension} onChange={setDimension} options={DIMENSIONS} />

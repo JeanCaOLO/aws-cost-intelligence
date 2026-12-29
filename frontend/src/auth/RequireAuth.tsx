@@ -1,9 +1,17 @@
 import { Navigate, Outlet, useLocation } from 'react-router'
-import { FullScreenMessage } from '../components/FullScreenMessage'
 import { Spinner } from '../components/ui'
 import { NoAccessPage } from '../pages/NoAccessPage'
 import { SetPasswordPage } from '../pages/SetPasswordPage'
 import { useAuth } from './context'
+
+/** Carga sin marca: todavía no se sabe si el usuario es de OLO o de Mayoreo. */
+function Loading({ label }: { label: string }) {
+  return (
+    <div className="grid h-full place-items-center bg-white">
+      <Spinner label={label} />
+    </div>
+  )
+}
 
 /** Protege las rutas: exige sesión y membresía en finops_members. */
 export function RequireAuth() {
@@ -12,9 +20,7 @@ export function RequireAuth() {
 
   if (initializing) {
     return (
-      <FullScreenMessage>
-        <Spinner label="Restaurando sesión…" />
-      </FullScreenMessage>
+      <Loading label="Restaurando sesión…" />
     )
   }
   if (!session) {
@@ -23,9 +29,7 @@ export function RequireAuth() {
   if (passwordSetupRequired) return <SetPasswordPage />
   if (membership === 'checking' || membership === 'unknown') {
     return (
-      <FullScreenMessage>
-        <Spinner label="Verificando acceso a la plataforma…" />
-      </FullScreenMessage>
+      <Loading label="Verificando acceso a la plataforma…" />
     )
   }
   if (membership !== 'member') return <NoAccessPage />

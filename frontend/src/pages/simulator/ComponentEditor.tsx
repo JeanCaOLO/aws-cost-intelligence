@@ -149,7 +149,7 @@ export function ComponentEditor({
         </div>
       ) : (
         <p className="px-4 py-3 text-xs text-amber-700">
-          El servicio {item.service_code} no está disponible en la API del simulador. Cámbialo o quita el componente.
+          El servicio {item.service_code} no está disponible en la API del simulador. Hay que cambiarlo o quitar el componente.
         </p>
       )}
     </div>

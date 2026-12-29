@@ -5,7 +5,7 @@
  * Verde esmeralda OLO como marca, carbón para tipografía y superficies oscuras,
  * lienzo gris verdoso como fondo de página y tarjetas blancas con sombra suave.
  */
-@theme {
+@theme static {
   /* Marca */
   --color-marca: #00a887;        /* Verde esmeralda OLO (acentos, logotipo) */
   --color-marca-600: #0b9975;    /* Variante corporativa */
@@ -25,6 +25,18 @@
   --color-linea: #d5e0db;        /* Bordes de tarjetas */
   --color-cebra: #f1f6f3;        /* Filas alternadas */
   --color-cebra-hover: #e3f1eb;  /* Fila bajo el mouse */
+
+  /* Resultado correcto (en OLO coincide con la marca) */
+  --color-bien-50: #ebf8f4;
+  --color-bien-100: #ccefe6;
+  --color-bien-700: #08785c;
+  --color-bien-800: #065c47;
+
+  /* Gráficas */
+  --color-rejilla: #e6ece9;
+  --color-cursor: rgb(8 120 92 / 0.06);
+  --lavado-desde: 0.16;
+  --lavado-hasta: 0.02;
 
   /* Alerta */
   --color-alerta: #dc3545;
@@ -147,5 +159,122 @@
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/*
+ * Marca Mayoreo (ver SKILL-LOOK-AND-FEEL-MAYOREO.md). Solo redefine tokens: se activa con
+ * <html data-marca="mayoreo"> cuando la vista es únicamente de la cuenta de Mayoreo (lib/brand.ts).
+ * Acromática: gris de marca #c6c6c6, realce #2b2b2b; los colores de estado van en texto o borde.
+ */
+[data-marca="mayoreo"] {
+  --color-marca: #c6c6c6;
+  --color-marca-600: #8a8a8a;
+  --color-marca-700: #2b2b2b;
+  --color-marca-800: #000000;
+  --color-marca-900: #000000;
+  --color-marca-100: #e2e2e2;
+  --color-marca-50: #eeeeee;
+  --color-carbon: #000000;
+  --color-carbon-800: #2b2b2b;
+  --color-carbon-700: #4a4a4a;
+
+  --color-fondo: #f9fafb;
+  --color-lienzo: #f9fafb;
+  --color-cabecera: #ffffff;
+  --color-linea: #e2e2e2;
+  --color-cebra: #ffffff;
+  --color-cebra-hover: #f9fafb;
+
+  --color-slate-50: #f9fafb;
+  --color-slate-100: #eeeeee;
+  --color-slate-200: #e2e2e2;
+  --color-slate-300: #c6c6c6;
+  --color-slate-400: #8a8a8a;
+  --color-slate-500: #666666;
+  --color-slate-600: #666666;
+  --color-slate-700: #4a4a4a;
+  --color-slate-800: #2b2b2b;
+  --color-slate-900: #000000;
+  --color-slate-950: #000000;
+
+  --color-bien-50: #ffffff;
+  --color-bien-100: #388e3c;
+  --color-bien-700: #388e3c;
+  --color-bien-800: #388e3c;
+  --color-alerta: #d32f2f;
+  --color-alerta-700: #d32f2f;
+  --color-alerta-50: #ffffff;
+  --color-amber-50: #ffffff;
+  --color-amber-100: #eeeeee;
+  --color-amber-200: #f57f17;
+  --color-amber-300: #f57f17;
+  --color-amber-400: #8a8a8a;
+  --color-amber-700: #2b2b2b;
+  --color-amber-800: #2b2b2b;
+  --color-sky-50: #ffffff;
+  --color-sky-200: #c6c6c6;
+  --color-sky-800: #4a4a4a;
+  --color-status-good: #388e3c;
+  --color-status-warning: #f57f17;
+  --color-status-critical: #d32f2f;
+
+  --color-series-1: #2b2b2b;
+  --color-series-2: #a8a8a8;
+  --color-series-3: #666666;
+  --color-series-4: #c6c6c6;
+  --color-series-5: #4a4a4a;
+  --color-series-6: #8a8a8a;
+  --color-series-7: #000000;
+  --color-series-8: #e2e2e2;
+  --color-rejilla: #e2e2e2;
+  --color-cursor: rgb(0 0 0 / 0.04);
+  --lavado-desde: 0.06;
+  --lavado-hasta: 0.06;
+
+  --font-sans: "Myriad Pro", Arial, sans-serif;
+  --radius-md: 8px;
+  --radius-lg: 8px;
+  --radius-xl: 8px;
+  --radius-2xl: 8px;
+
+  /* Botón primario: gris de marca con texto negro; al pasar el mouse, negro con texto blanco. */
+  .btn-marca {
+    background: #c6c6c6;
+    color: #000000;
+    box-shadow: none;
+  }
+  .btn-marca:hover:not(:disabled) {
+    background: #000000;
+    color: #ffffff;
+  }
+  .panel-realce {
+    background: #2b2b2b;
+  }
+  .shadow-suave,
+  .shadow-realzada,
+  .tarjeta {
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
+  }
+  .backdrop-blur {
+    backdrop-filter: none;
+  }
+  /* Separación de 16px entre tarjetas */
+  main .gap-6 {
+    gap: 16px;
+  }
+  main .mt-6 {
+    margin-top: 16px;
+  }
+  main .mb-6 {
+    margin-bottom: 16px;
+  }
+  main th {
+    letter-spacing: 0.08em;
+    padding: 12px;
+  }
+  main td {
+    padding: 12px;
+    border-bottom-color: #e2e2e2;
   }
 }

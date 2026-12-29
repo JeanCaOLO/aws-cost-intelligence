@@ -131,7 +131,7 @@ function detailMessage(body: unknown): string | null {
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const { data } = await supabase.auth.getSession()
   const token = data.session?.access_token
-  if (!token) throw new SimulatorApiError('auth', 'Tu sesión expiró. Vuelve a iniciar sesión.')
+  if (!token) throw new SimulatorApiError('auth', 'La sesión expiró. Hay que iniciar sesión de nuevo.')
 
   let res: Response
   try {
@@ -147,7 +147,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   } catch {
     throw new SimulatorApiError(
       'network',
-      `No se pudo conectar con la API del simulador (${env.simulatorApiUrl}). Verifica que esté en ejecución y que permita este origen (CORS).`,
+      `No se pudo conectar con la API del simulador (${env.simulatorApiUrl}). Verifique que esté en ejecución y que permita este origen (CORS).`,
     )
   }
 
@@ -165,7 +165,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   const detail = detailMessage(body)
   if (res.status === 401) {
-    throw new SimulatorApiError('auth', `Autenticación rechazada por la API del simulador${detail ? `: ${detail}` : ''}. Vuelve a iniciar sesión.`, 401)
+    throw new SimulatorApiError('auth', `Autenticación rechazada por la API del simulador${detail ? `: ${detail}` : ''}. Hay que iniciar sesión de nuevo.`, 401)
   }
   if (res.status === 403) {
     throw new SimulatorApiError('forbidden', detail ?? 'Tu usuario no tiene permiso para usar el simulador.', 403)

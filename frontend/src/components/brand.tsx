@@ -1,3 +1,5 @@
+import { MAYOREO_ISOTIPO } from '../lib/brand'
+
 /**
  * Isotipo OLO en SVG (dos cuadrados redondeados y una L; el cuadrado derecho relleno en verde OLO).
  * La tinta usa `currentColor`, así funciona en blanco sobre superficies oscuras y en carbón sobre claras.
@@ -23,6 +25,15 @@ export function OloMark({ className = 'h-6 w-auto', title }: { className?: strin
       />
       <rect x="490" y="35" width="202" height="170" fill="#00a887" />
     </svg>
+  )
+}
+
+/** Isotipo oficial de Mayoreo, sin estirar ni recolorear. Mayoreo no tiene logotipo: sin el archivo, solo texto. */
+export function MayoreoMark({ className = 'h-8' }: { className?: string }) {
+  return MAYOREO_ISOTIPO ? (
+    <img src={MAYOREO_ISOTIPO} alt="Mayoreo" className={`w-auto object-contain ${className}`} />
+  ) : (
+    <span className="text-[22px] leading-8 font-bold text-carbon">Mayoreo</span>
   )
 }
 

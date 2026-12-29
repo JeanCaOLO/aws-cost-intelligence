@@ -189,7 +189,7 @@ export function ScenarioList({
       ) : rows.length === 0 ? (
         <EmptyState
           title="Aún no hay escenarios guardados"
-          description="Calcula un escenario y pulsa “Guardar escenario” para conservarlo con su traza auditable y compararlo más tarde."
+          description="Calcular un escenario y pulsar “Guardar escenario” para conservarlo con su traza auditable y compararlo más tarde."
         />
       ) : (
         <div className={tableWrapCls}>

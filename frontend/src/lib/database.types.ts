@@ -188,6 +188,13 @@ export type Database = {
         Update: Partial<CostDailyFactsInsert>
         Relationships: []
       }
+      /** Cuentas que ve cada viewer; la escribe solo el administrador de la base. */
+      finops_member_accounts: {
+        Row: { user_id: string; account_id: string; created_at: string }
+        Insert: { user_id: string; account_id: string; created_at?: string }
+        Update: { user_id?: string; account_id?: string; created_at?: string }
+        Relationships: []
+      }
       bill_reconciliation: {
         Row: {
           billing_period: string

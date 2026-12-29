@@ -12,6 +12,8 @@ export interface AuthContextValue {
   membershipError: string | null
   /** admin: ve todas las cuentas y la conciliación; viewer: solo sus cuentas asignadas. */
   isAdmin: boolean
+  /** Cuentas asignadas al viewer (vacío para un admin). */
+  accountIds: string[]
   /** Llegó desde un enlace de invitación/recuperación o entró con una contraseña temporal. */
   passwordSetupRequired: boolean
   signIn: (email: string, password: string) => Promise<string | null>

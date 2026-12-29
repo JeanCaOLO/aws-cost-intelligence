@@ -4,6 +4,8 @@ import { fetchMembership } from '../lib/api'
 import { initialAuthLinkType, supabase } from '../lib/supabase'
 import { AuthContext, type AuthContextValue, type MembershipStatus } from './context'
 
+const NO_ACCOUNTS: string[] = []
+
 function translateAuthError(error: AuthError): string {
   const msg = error.message.toLowerCase()
   if (msg.includes('invalid login credentials')) return 'Correo o contraseña incorrectos.'
@@ -25,8 +27,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     status: MembershipStatus
     error: string | null
     isAdmin: boolean
+    accountIds: string[]
     mustChangePassword: boolean
-  }>({ for: null, status: 'unknown', error: null, isAdmin: false, mustChangePassword: false })
+  }>({ for: null, status: 'unknown', error: null, isAdmin: false, accountIds: NO_ACCOUNTS, mustChangePassword: false })
   const [passwordSetupRequired, setPasswordSetupRequired] = useState(initialAuthLinkType !== null)
 
   useEffect(() => {
@@ -64,6 +67,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           status: m ? 'member' : 'not_member',
           error: null,
           isAdmin: m?.role === 'admin',
+          accountIds: m?.accountIds ?? NO_ACCOUNTS,
           mustChangePassword: m?.mustChangePassword ?? false,
         })
       },
@@ -74,6 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             status: 'error',
             error: err instanceof Error ? err.message : String(err),
             isAdmin: false,
+            accountIds: NO_ACCOUNTS,
             mustChangePassword: false,
           })
         }
@@ -121,7 +126,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AuthContextValue>(() => {
     // Mientras no llegue la verificación de la clave actual, el estado es "checking".
-    const current = membership.for === membershipKey ? membership : { status: 'checking' as const, error: null, isAdmin: false, mustChangePassword: false }
+    const current = membership.for === membershipKey ? membership : { status: 'checking' as const, error: null, isAdmin: false, accountIds: NO_ACCOUNTS, mustChangePassword: false }
     return {
       initializing,
       session,
@@ -129,6 +134,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       membership: membershipKey ? current.status : 'unknown',
       membershipError: membershipKey ? current.error : null,
       isAdmin: current.isAdmin,
+      accountIds: current.accountIds,
       passwordSetupRequired: (passwordSetupRequired || current.mustChangePassword) && session !== null,
       signIn,
       signInWithGoogle,

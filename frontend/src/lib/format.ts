@@ -23,6 +23,13 @@ const decimal = new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 })
 const precise = new Intl.NumberFormat('en-US', { maximumFractionDigits: 10 })
 const pct = new Intl.NumberFormat('en-US', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 })
 
+/** 'latam' = coma decimal y punto de miles ($1.324,50), como pide la marca Mayoreo. */
+let latam = false
+export function setNumberStyle(style: 'us' | 'latam') {
+  latam = style === 'latam'
+}
+const styled = (s: string) => (latam ? s.replace(/[.,]/g, (c) => (c === '.' ? ',' : '.')) : s)
+
 /** NUMERIC de PostgREST llega como string o number: siempre normalizar con esto. */
 export function num(value: unknown): number {
   if (value === null || value === undefined || value === '') return 0
@@ -30,18 +37,20 @@ export function num(value: unknown): number {
   return Number.isFinite(n) ? n : 0
 }
 
-export const fmtUsd = (v: unknown) => usd2.format(num(v))
-export const fmtUsdHourly = (v: unknown) => usd4.format(num(v))
-export const fmtUsdCompact = (v: unknown) => usdCompact.format(num(v))
-export const fmtInt = (v: unknown) => integer.format(num(v))
-export const fmtNumber = (v: unknown) => decimal.format(num(v))
-export const fmtPrice = (v: unknown) => precise.format(num(v))
-export const fmtPct = (ratio: number) => pct.format(Number.isFinite(ratio) ? ratio : 0)
+export const fmtUsd = (v: unknown) => styled(usd2.format(num(v)))
+export const fmtUsdHourly = (v: unknown) => styled(usd4.format(num(v)))
+export const fmtUsdCompact = (v: unknown) => styled(usdCompact.format(num(v)))
+/** Marca de eje con decimales fijos. */
+export const fmtUsdTick = (v: number, digits: number) => styled(`$${v.toFixed(digits)}`)
+export const fmtInt = (v: unknown) => styled(integer.format(num(v)))
+export const fmtNumber = (v: unknown) => styled(decimal.format(num(v)))
+export const fmtPrice = (v: unknown) => styled(precise.format(num(v)))
+export const fmtPct = (ratio: number) => styled(pct.format(Number.isFinite(ratio) ? ratio : 0))
 
 /** Variación firmada en USD (+$1.00 / -$1.00). */
 export function fmtUsdSigned(v: unknown): string {
   const n = num(v)
-  return `${n > 0 ? '+' : n < 0 ? '-' : ''}${usd2.format(Math.abs(n))}`
+  return `${n > 0 ? '+' : n < 0 ? '-' : ''}${styled(usd2.format(Math.abs(n)))}`
 }
 
 /** Las columnas DATE ('2026-11-01') se interpretan en UTC para no correr el día. */
