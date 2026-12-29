@@ -5,6 +5,7 @@ import { IconChevron, IconSearch } from '../components/icons'
 import { Badge, Card, EmptyState, ErrorBanner, FilterBar, PageHeader, RefreshButton, SkeletonRows } from '../components/ui'
 import { fetchAccounts, fetchInventory, fetchInventoryFacets, INVENTORY_LIMIT, type InventoryResource } from '../lib/api'
 import type { Json } from '../lib/database.types'
+import { configKeyEs, configValueEs, resourceTypeEs, stateEs } from '../lib/es'
 import { fmtDateTime, fmtRelative } from '../lib/format'
 import { btnPrimary, btnGhost, inputCls, labelCls, tableCls, tableWrapCls, tdCls, thCls } from '../lib/styles'
 import { useAccountFilter } from '../lib/useAccountFilter'
@@ -16,7 +17,7 @@ const STOPPED = new Set(['stopped', 'stopping', 'deleting', 'terminated', 'delet
 function StateBadge({ state }: { state: string | null }) {
   if (!state) return <span className="text-slate-400">—</span>
   const s = state.toLowerCase()
-  return <Badge tone={RUNNING.has(s) ? 'good' : STOPPED.has(s) ? 'neutral' : 'info'}>{state}</Badge>
+  return <Badge tone={RUNNING.has(s) ? 'good' : STOPPED.has(s) ? 'neutral' : 'info'}>{stateEs(state)}</Badge>
 }
 
 function tagEntries(tags: Json): [string, string][] {
@@ -24,8 +25,9 @@ function tagEntries(tags: Json): [string, string][] {
   return Object.entries(tags).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)])
 }
 
-function JsonBlock({ title, value }: { title: string; value: Json }) {
-  const empty = !value || (typeof value === 'object' && Object.keys(value).length === 0)
+function DetailBlock({ title, value, translate }: { title: string; value: Json; translate?: boolean }) {
+  const entries = value && typeof value === 'object' && !Array.isArray(value) ? Object.entries(value) : []
+  const empty = entries.length === 0
   return (
     <div className="min-w-0">
       <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">{title}</div>
@@ -33,7 +35,7 @@ function JsonBlock({ title, value }: { title: string; value: Json }) {
         <div className="text-xs text-slate-400">Sin datos</div>
       ) : (
         <pre className="scroll-fino max-h-56 overflow-auto rounded-xl bg-carbon p-3 font-mono text-[11px] leading-relaxed text-marca-100 ring-1 ring-black/5">
-          {JSON.stringify(value, null, 2)}
+          {entries.map(([k, v]) => (translate ? `${configKeyEs(k)}: ${configValueEs(v)}` : `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`)).join('\n')}
         </pre>
       )}
     </div>
@@ -63,7 +65,7 @@ function ResourceRow({ r, accountName, zebra }: { r: InventoryResource; accountN
           <div className="truncate font-mono text-xs font-semibold text-carbon" title={r.resource_id}>
             {r.resource_id}
           </div>
-          <div className="truncate text-[11px] text-slate-400">{r.resource_type}</div>
+          <div className="truncate text-[11px] text-slate-400">{resourceTypeEs(r.resource_type)}</div>
         </td>
         <td className={tdCls}>
           <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-700">{r.service_code}</span>
@@ -78,7 +80,7 @@ function ResourceRow({ r, accountName, zebra }: { r: InventoryResource; accountN
         <td className={`${tdCls} max-w-64`}>
           {tags.length === 0 ? (
             <Badge tone="warn" title="Recurso sin etiquetas: no se puede asignar a un proyecto">
-              Sin tags
+              Sin etiquetas
             </Badge>
           ) : (
             <div className="flex flex-wrap gap-1">
@@ -101,9 +103,9 @@ function ResourceRow({ r, accountName, zebra }: { r: InventoryResource; accountN
           <td colSpan={6} className="border-b border-slate-100 px-4 py-4">
             <div className="mb-2 break-all font-mono text-[11px] text-slate-500">{r.resource_arn}</div>
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-              <JsonBlock title="Configuración" value={r.config} />
-              <JsonBlock title="Tags" value={r.tags} />
-              <JsonBlock title="Métricas de utilización" value={r.utilization_metrics} />
+              <DetailBlock title="Configuración" value={r.config} translate />
+              <DetailBlock title="Etiquetas" value={r.tags} />
+              <DetailBlock title="Métricas de utilización" value={r.utilization_metrics} translate />
             </div>
             <div className="mt-2 text-[11px] text-slate-400">
               Visto por primera vez {fmtDateTime(r.first_seen_at)} · última vez {fmtDateTime(r.last_seen_at)}
@@ -154,9 +156,9 @@ export default function InventoryPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Recursos vivos"
+        eyebrow="Recursos en AWS"
         title="Inventario"
-        subtitle="Recursos vivos detectados por Resource Explorer, EventBridge y las APIs Describe."
+        subtitle="Estado, configuración y etiquetas de cada recurso."
         actions={
           <>
             <AccountFilter />
@@ -180,7 +182,7 @@ export default function InventoryPage() {
             <option value="">Todos</option>
             {(facets.data?.services ?? []).map((s) => (
               <option key={s} value={s}>
-                {s}
+                {stateEs(s)}
               </option>
             ))}
             {serviceCode && !facets.data?.services.includes(serviceCode) && <option value={serviceCode}>{serviceCode}</option>}
@@ -194,10 +196,10 @@ export default function InventoryPage() {
             <option value="">Todos</option>
             {(facets.data?.states ?? []).map((s) => (
               <option key={s} value={s}>
-                {s}
+                {stateEs(s)}
               </option>
             ))}
-            {state && !facets.data?.states.includes(state) && <option value={state}>{state}</option>}
+            {state && !facets.data?.states.includes(state) && <option value={state}>{stateEs(state)}</option>}
           </select>
         </div>
         <div className="min-w-56 flex-1">
@@ -260,7 +262,7 @@ export default function InventoryPage() {
           ) : (
             <EmptyState
               title="El inventario está vacío"
-              description="El worker de inventario aún no ha registrado recursos. Aparecerán aquí con su estado, configuración, etiquetas y métricas de utilización."
+              description="Todavía no se han registrado recursos. Aparecerán aquí con su estado, configuración, etiquetas y métricas de utilización."
             />
           )
         ) : (
@@ -273,7 +275,7 @@ export default function InventoryPage() {
                   <th className={thCls}>Servicio</th>
                   <th className={thCls}>Cuenta / región</th>
                   <th className={thCls}>Estado</th>
-                  <th className={thCls}>Tags</th>
+                  <th className={thCls}>Etiquetas</th>
                   <th className={thCls}>Última vez visto</th>
                 </tr>
               </thead>

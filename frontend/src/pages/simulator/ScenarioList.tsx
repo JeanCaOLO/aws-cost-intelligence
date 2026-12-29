@@ -73,9 +73,9 @@ function ScenarioDetail({
             <span>
               Región: <span className="font-mono">{scenario.target_region}</span>
             </span>
-            <span>Savings Plan: {fmtNumber(d.savings_plan_pct)}%</span>
-            <span>EDP: {fmtNumber(d.edp_pct)}%</span>
-            <span>Free tier: {d.free_tier ? 'sí' : 'no'}</span>
+            <span>Plan de ahorro: {fmtNumber(d.savings_plan_pct)}%</span>
+            <span>Descuento empresarial: {fmtNumber(d.edp_pct)}%</span>
+            <span>Capa gratuita: {d.free_tier ? 'sí' : 'no'}</span>
             <span>Creado: {fmtDateTime(scenario.created_at)}</span>
           </div>
           {drivers.length > 0 && (
@@ -221,8 +221,8 @@ export function ScenarioList({
                     </td>
                     <td className={`${tdCls} font-mono text-xs`}>{s.target_region}</td>
                     <td className={`${tdCls} text-xs`}>
-                      SP {fmtNumber(s.discount_profile.savings_plan_pct)}% · EDP {fmtNumber(s.discount_profile.edp_pct)}%
-                      {s.discount_profile.free_tier ? ' · free tier' : ''}
+                      Plan de ahorro {fmtNumber(s.discount_profile.savings_plan_pct)}% · empresarial {fmtNumber(s.discount_profile.edp_pct)}%
+                      {s.discount_profile.free_tier ? ' · capa gratuita' : ''}
                     </td>
                     <td className={`${tdNum} font-semibold text-carbon`}>{fmtUsd(s.total_monthly_usd)}</td>
                     <td className={tdCls}>{fmtDateTime(s.created_at)}</td>

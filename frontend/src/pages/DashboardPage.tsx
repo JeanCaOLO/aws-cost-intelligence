@@ -37,7 +37,7 @@ function ReconciliationLight({ row, account }: { row: Reconciliation | null; acc
         panel: 'border-slate-200 bg-fondo',
         icon: <IconMinus size={20} className="text-slate-500" />,
         title: 'Sin datos de conciliación',
-        body: 'Aún no se ha procesado ningún corte de CUR 2.0. El ETL registra aquí el cuadre de cada período.',
+        body: 'Aún no se ha procesado ninguna factura detallada (CUR). Aquí aparecerá el cuadre de cada período.',
       }
     : row.status === 'reconciled'
       ? {
@@ -46,7 +46,7 @@ function ReconciliationLight({ row, account }: { row: Reconciliation | null; acc
           panel: 'border-marca-100 bg-marca-50/60',
           icon: <IconCheck size={20} className="text-white" />,
           title: 'Conciliado al 100%',
-          body: `Total CUR ${fmtUsd(row.cur_total_unblended)} = total en base de datos.`,
+          body: `Total de la factura (CUR) ${fmtUsd(row.cur_total_unblended)} = total en base de datos.`,
         }
       : {
           dot: 'bg-status-critical',
@@ -54,7 +54,7 @@ function ReconciliationLight({ row, account }: { row: Reconciliation | null; acc
           panel: 'border-alerta/20 bg-alerta-50/60',
           icon: <IconAlert size={20} className="text-white" />,
           title: 'Descuadre detectado',
-          body: `Varianza ${fmtUsdSigned(row.variance_amount)} (CUR ${fmtUsd(row.cur_total_unblended)} vs. BD ${fmtUsd(row.db_total_unblended)}).`,
+          body: `Varianza ${fmtUsdSigned(row.variance_amount)} (factura ${fmtUsd(row.cur_total_unblended)} frente a base de datos ${fmtUsd(row.db_total_unblended)}).`,
         }
 
   return (
@@ -76,7 +76,7 @@ function ReconciliationLight({ row, account }: { row: Reconciliation | null; acc
       <p className="text-sm leading-relaxed text-slate-600">{config.body}</p>
       {row && (
         <p className="mt-auto border-t border-black/5 pt-3 text-xs text-slate-500">
-          {fmtInt(row.cur_row_count)} filas CUR · {fmtDateTime(row.reconciled_at)}
+          {fmtInt(row.cur_row_count)} filas de la factura · {fmtDateTime(row.reconciled_at)}
         </p>
       )}
     </div>
@@ -119,8 +119,8 @@ export default function DashboardPage() {
     <>
       <PageHeader
         eyebrow={hasCostData ? periodLabel : 'Resumen'}
-        title="Dashboard"
-        subtitle="Gasto facturado por AWS y estimación en vivo de la capa EventBridge."
+        title="Panel"
+        subtitle="Gasto facturado por AWS y estimación en vivo por cambios de infraestructura."
         actions={
           <>
             <AccountFilter />
@@ -139,39 +139,39 @@ export default function DashboardPage() {
         <Kpi
           accent="hero"
           icon={<IconCosts size={18} />}
-          label="Unblended del período"
+          label="Costo facturado"
           value={hasCostData ? fmtUsd(s?.total_unblended) : '—'}
           hint={periodLabel}
           loading={summary.loading && !s}
         />
         <Kpi
           icon={<IconWallet size={18} />}
-          label="Net amortized"
+          label="Costo neto amortizado"
           value={hasCostData ? fmtUsd(s?.total_net_amortized) : '—'}
           delta={
             hasCostData && s && amortizationDelta !== 0
               ? {
                   label: `${fmtUsdSigned(amortizationDelta)}${s.total_unblended ? ` · ${fmtPct(Math.abs(amortizationDelta) / s.total_unblended)}` : ''}`,
                   tone: amortizationDelta < 0 ? 'good' : 'bad',
-                  title: 'Net amortized − unblended: efecto de SP/RI, créditos y descuentos',
+                  title: 'Costo neto amortizado − costo facturado: efecto de planes de ahorro, instancias reservadas, créditos y descuentos',
                 }
               : undefined
           }
-          hint="vs. unblended · SP/RI y créditos"
+          hint="frente al facturado · planes de ahorro y créditos"
           loading={summary.loading && !s}
         />
         <Kpi
           icon={<IconActivity size={18} />}
-          label="Burn rate actual"
+          label="Gasto por hora actual"
           value={hasBurn ? `${fmtUsdHourly(burn.data?.current_hourly_usd)}/h` : '—'}
-          hint={hasBurn ? 'Última hora con snapshot' : 'Sin datos de la capa live'}
+          hint={hasBurn ? 'Última hora medida' : 'Sin datos en vivo'}
           loading={burn.loading && !burn.data}
         />
         <Kpi
           icon={<IconTrendUp size={18} />}
           label="Proyección mensual"
           value={hasBurn ? fmtUsd(burn.data?.projected_monthly_usd) : '—'}
-          hint="Burn rate actual × 730 h"
+          hint="Gasto por hora × 730 h"
           loading={burn.loading && !burn.data}
         />
       </div>
@@ -218,7 +218,7 @@ export default function DashboardPage() {
         <Card
           className={isAdmin ? 'xl:col-span-2' : 'xl:col-span-3'}
           title="Costo diario"
-          subtitle={hasCostData ? `${periodLabel} · unblended vs. net amortized` : 'Período más reciente'}
+          subtitle={hasCostData ? `${periodLabel} · facturado y neto amortizado` : 'Período más reciente'}
           actions={
             <Link to={withAccount('/costs', accountId)} className={linkCls}>
               Ver detalle <IconArrowRight size={13} />
@@ -235,14 +235,14 @@ export default function DashboardPage() {
             <EmptyState
               compact
               title="Sin costos diarios todavía"
-              description="Cuando el ETL cargue el primer corte de CUR 2.0 aparecerá aquí la evolución día a día."
+              description="Cuando se cargue la primera factura detallada (CUR) aparecerá aquí la evolución día a día."
             />
           )}
         </Card>
       </div>
 
       <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-3">
-        <Card title="Top servicios" subtitle={hasCostData ? `${periodLabel} · unblended` : undefined}>
+        <Card title="Servicios con mayor costo" subtitle={hasCostData ? `${periodLabel} · costo facturado` : undefined}>
           {summary.loading && !s ? (
             <SkeletonRows rows={6} />
           ) : s && s.by_service.length > 0 ? (
@@ -258,8 +258,8 @@ export default function DashboardPage() {
 
         <Card
           className="xl:col-span-2"
-          title="Burn rate últimas 24 h"
-          subtitle="USD por hora · estimado en vivo vs. sustituido por la cifra oficial de CUR"
+          title="Gasto por hora, últimas 24 h"
+          subtitle="USD por hora · estimado en vivo y cifra oficial de la factura (CUR)"
         >
           {burn.error ? (
             <ErrorBanner error={burn.error} onRetry={burn.reload} />
@@ -271,7 +271,7 @@ export default function DashboardPage() {
             <EmptyState
               compact
               title="Sin snapshots horarios en las últimas 24 h"
-              description="El worker live (EventBridge → SQS) publica aquí el burn rate estimado por hora."
+              description="Aquí aparecerá el gasto estimado por hora."
             />
           )}
         </Card>
@@ -279,8 +279,8 @@ export default function DashboardPage() {
 
       <Card
         className="mt-6"
-        title="Últimos eventos live"
-        subtitle="Cambios de infraestructura detectados vía EventBridge (1–5 min de latencia)"
+        title="Últimos eventos en vivo"
+        subtitle="Cambios de infraestructura detectados entre 1 y 5 minutos después"
         bodyClassName="p-0"
       >
         {events.error ? (
@@ -298,7 +298,7 @@ export default function DashboardPage() {
         ) : (
           <EmptyState
             title="Sin eventos registrados"
-            description="Aquí aparecerán creaciones, cambios de estado y escalados de recursos (RunInstances, CreateDBInstance, CreateNatGateway…) con su impacto en el costo."
+            description="Aquí aparecerán creaciones, cambios de estado y escalados de recursos con su impacto en el costo."
           />
         )}
       </Card>

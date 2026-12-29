@@ -34,7 +34,7 @@ class Calculator(ABC):
         raw = raw or {}
         unknown = set(raw) - {spec.name for spec in self.inputs}
         if unknown:
-            raise InputError(f"{self.service_code}: inputs desconocidos {sorted(unknown)}")
+            raise InputError(f"{self.service_code}: datos desconocidos {sorted(unknown)}")
         out: dict[str, Any] = {}
         for spec in self.inputs:
             value = raw.get(spec.name, spec.default)
@@ -55,7 +55,7 @@ class Calculator(ABC):
             elif spec.type == "boolean":
                 out[spec.name] = bool(value)
             else:  # pragma: no cover - error de programación
-                raise InputError(f"Tipo de input no soportado: {spec.type}")
+                raise InputError(f"Tipo de dato no soportado: {spec.type}")
         return out
 
     def run(

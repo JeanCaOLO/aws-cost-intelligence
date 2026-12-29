@@ -1,4 +1,5 @@
 import { IconTrash } from '../../components/icons'
+import { optionEs } from '../../lib/es'
 import type { SimulatorService } from '../../lib/simulator'
 import { btnDanger, inputCls, labelCls } from '../../lib/styles'
 import type { ItemDraft } from './form'
@@ -114,7 +115,7 @@ export function ComponentEditor({
                     >
                       {(spec.options ?? []).map((o) => (
                         <option key={o} value={o}>
-                          {o}
+                          {optionEs(o)}
                         </option>
                       ))}
                     </select>

@@ -117,7 +117,7 @@ function BreakdownTable({
           <th className={`${thCls} w-1/3`}>Participación</th>
           <th className={`${thCls} text-right`}>{METRIC_LABEL[metric]}</th>
           <th className={`${thCls} text-right`}>{METRIC_LABEL[other]}</th>
-          <th className={`${thCls} text-right`} title="Net amortized − unblended: efecto de SP/RI, créditos y descuentos">
+          <th className={`${thCls} text-right`} title="Costo neto amortizado − costo facturado: efecto de planes de ahorro, instancias reservadas, créditos y descuentos">
             Diferencia
           </th>
         </tr>
@@ -168,11 +168,6 @@ function BreakdownTable({
                   </div>
                   {dimension === 'account' && r.label !== r.key && (
                     <div className="font-mono text-[11px] text-slate-400">{r.key}</div>
-                  )}
-                  {dimension === 'service' && shortLabel !== r.label && (
-                    <div className={`truncate text-[11px] text-slate-400 ${childDimension ? 'pl-7' : ''}`} title={r.label}>
-                      {r.label}
-                    </div>
                   )}
                 </td>
                 <td className={`${tdCls} min-w-40`}>
@@ -297,14 +292,14 @@ export default function CostsPage() {
             value={metric}
             onChange={(v) => setParam('metric', v === 'unblended' ? '' : v)}
             options={[
-              { value: 'unblended', label: 'Unblended' },
-              { value: 'net_amortized', label: 'Net amortized' },
+              { value: 'unblended', label: METRIC_LABEL.unblended },
+              { value: 'net_amortized', label: METRIC_LABEL.net_amortized },
             ]}
           />
         </div>
         <p className="ml-auto max-w-md rounded-xl bg-fondo px-3.5 py-2.5 text-xs leading-relaxed text-slate-500 ring-1 ring-slate-100 ring-inset">
-          <strong className="font-semibold text-carbon">Unblended</strong>: tarifa efectiva cobrada en el momento del uso.{' '}
-          <strong className="font-semibold text-carbon">Net amortized</strong>: distribuye cargos anticipados de SP/RI y
+          <strong className="font-semibold text-carbon">Costo facturado</strong>: tarifa efectiva cobrada en el momento del uso.{' '}
+          <strong className="font-semibold text-carbon">Costo neto amortizado</strong>: distribuye cargos anticipados de planes de ahorro e instancias reservadas, y
           aplica créditos y descuentos.
         </p>
       </FilterBar>
@@ -321,7 +316,7 @@ export default function CostsPage() {
         <Card>
           <EmptyState
             title="Todavía no hay costos cargados"
-            description="La tabla cost_daily_facts está vacía. Cuando el ETL de CUR 2.0 procese el primer corte (8–24 h tras activar Data Exports), aquí aparecerá el 100% de la factura desglosada."
+            description="Cuando se procese la primera factura detallada (CUR), entre 8 y 24 horas después de activarla, aquí aparecerá el 100% de la factura desglosada."
           />
         </Card>
       ) : (
@@ -330,14 +325,14 @@ export default function CostsPage() {
             <Kpi
               accent="hero"
               icon={<IconCosts size={18} />}
-              label={`Total ${METRIC_LABEL[metric].toLowerCase()}`}
+              label={`${METRIC_LABEL[metric]} total`}
               value={fmtUsd(total)}
               hint={hasData ? fmtPeriod(s?.billing_period) : undefined}
               loading={summary.loading && !s}
             />
             <Kpi
               icon={<IconWallet size={18} />}
-              label={metric === 'unblended' ? 'Net amortized' : 'Unblended'}
+              label={METRIC_LABEL[metric === 'unblended' ? 'net_amortized' : 'unblended']}
               value={fmtUsd(metric === 'unblended' ? s?.total_net_amortized : s?.total_unblended)}
               delta={
                 s
@@ -349,11 +344,11 @@ export default function CostsPage() {
                           : s.total_net_amortized - s.total_unblended > 0
                             ? 'bad'
                             : 'neutral',
-                      title: 'Net amortized − unblended: efecto de SP/RI, créditos y descuentos',
+                      title: 'Costo neto amortizado − costo facturado: efecto de planes de ahorro, instancias reservadas, créditos y descuentos',
                     }
                   : undefined
               }
-              hint={s ? 'Diferencia net amortized − unblended' : undefined}
+              hint={s ? 'Neto amortizado menos facturado' : undefined}
               loading={summary.loading && !s}
             />
             <Kpi
@@ -363,8 +358,8 @@ export default function CostsPage() {
               value={fmtUsd(s?.unallocated_unblended)}
               hint={
                 s && s.total_unblended
-                  ? `${fmtPct(unallocatedShare)} del unblended · impuestos, Support, créditos, transferencias`
-                  : 'Impuestos, Support, créditos, transferencias'
+                  ? `${fmtPct(unallocatedShare)} del costo facturado · impuestos, soporte, créditos, transferencias`
+                  : 'Impuestos, soporte, créditos, transferencias'
               }
               loading={summary.loading && !s}
             />

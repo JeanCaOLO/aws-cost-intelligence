@@ -139,7 +139,7 @@ def test_trace_is_json_serializable_and_flags_source():
     est, item = run_one("AWSLambda", {})
     payload = json.dumps(est.as_dict())
     assert "reference_default" in payload
-    assert item.formula_trace()["steps"][-1]["label"] == "Total con Savings Plan"
+    assert item.formula_trace()["steps"][-1]["label"] == "Total con plan de ahorro"
 
 
 @pytest.mark.parametrize(
@@ -148,7 +148,7 @@ def test_trace_is_json_serializable_and_flags_source():
         ([], "al menos un componente"),
         ([{"service_code": "AmazonDynamoDB"}], "servicio no soportado"),
         ([{"service_code": "AWSLambda", "inputs": {"memory_mb": 64}}], ">= 128"),
-        ([{"service_code": "AWSLambda", "inputs": {"foo": 1}}], "inputs desconocidos"),
+        ([{"service_code": "AWSLambda", "inputs": {"foo": 1}}], "datos desconocidos"),
         ([{"service_code": "AmazonEC2", "inputs": {"instance_type": "x1.32xlarge"}}], "debe ser uno de"),
         ([{"service_code": "AWSLambda", "inputs": {"requests_per_month": "abc"}}], "numérico"),
     ],

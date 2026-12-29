@@ -1,4 +1,5 @@
 import type { LiveEvent } from '../lib/api'
+import { eventEs } from '../lib/es'
 import { fmtDateTime, fmtRelative, fmtUsd, fmtUsdHourly, num } from '../lib/format'
 import { tableCls, tdCls, tdNum, thCls, trCls } from '../lib/styles'
 
@@ -35,7 +36,7 @@ export function LiveEventsTable({ events, accountNames }: { events: LiveEvent[];
             <td className={tdCls} title={fmtDateTime(e.event_time)}>
               {fmtRelative(e.event_time)}
             </td>
-            <td className={`${tdCls} font-semibold text-carbon`}>{e.event_name}</td>
+            <td className={`${tdCls} font-semibold text-carbon`}>{eventEs(e.event_name)}</td>
             <td className={tdCls}>
               <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-700">{e.service_code}</span>
             </td>

@@ -121,7 +121,7 @@ function detailMessage(body: unknown): string | null {
       .map((d) => {
         const e = obj(d)
         const loc = arr(e.loc).filter((p) => p !== 'body').join('.')
-        return loc ? `${loc}: ${String(e.msg ?? '')}` : String(e.msg ?? '')
+        return loc ? `Dato no válido: ${loc}` : 'Hay un dato no válido'
       })
       .join(' · ')
   }
@@ -147,7 +147,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   } catch {
     throw new SimulatorApiError(
       'network',
-      `No se pudo conectar con la API del simulador (${env.simulatorApiUrl}). Verifique que esté en ejecución y que permita este origen (CORS).`,
+      `No se pudo conectar con la API del simulador. Intente de nuevo en unos minutos.`,
     )
   }
 
@@ -267,18 +267,18 @@ export async function saveScenario(body: ScenarioCreateRequest): Promise<SavedSc
 
 /** Regiones ofrecidas en el formulario (la API acepta cualquier código; las tarifas dependen del catálogo sincronizado). */
 export const REGIONS: { code: string; label: string }[] = [
-  { code: 'us-east-1', label: 'US East (N. Virginia)' },
-  { code: 'us-east-2', label: 'US East (Ohio)' },
-  { code: 'us-west-1', label: 'US West (N. California)' },
-  { code: 'us-west-2', label: 'US West (Oregon)' },
-  { code: 'ca-central-1', label: 'Canada (Central)' },
-  { code: 'sa-east-1', label: 'South America (São Paulo)' },
-  { code: 'mx-central-1', label: 'Mexico (Central)' },
-  { code: 'eu-west-1', label: 'Europe (Ireland)' },
-  { code: 'eu-central-1', label: 'Europe (Frankfurt)' },
-  { code: 'eu-west-2', label: 'Europe (London)' },
-  { code: 'ap-southeast-1', label: 'Asia Pacific (Singapore)' },
-  { code: 'ap-northeast-1', label: 'Asia Pacific (Tokyo)' },
+  { code: 'us-east-1', label: 'EE. UU. Este (Norte de Virginia)' },
+  { code: 'us-east-2', label: 'EE. UU. Este (Ohio)' },
+  { code: 'us-west-1', label: 'EE. UU. Oeste (Norte de California)' },
+  { code: 'us-west-2', label: 'EE. UU. Oeste (Oregón)' },
+  { code: 'ca-central-1', label: 'Canadá (Centro)' },
+  { code: 'sa-east-1', label: 'Sudamérica (São Paulo)' },
+  { code: 'mx-central-1', label: 'México (Centro)' },
+  { code: 'eu-west-1', label: 'Europa (Irlanda)' },
+  { code: 'eu-central-1', label: 'Europa (Fráncfort)' },
+  { code: 'eu-west-2', label: 'Europa (Londres)' },
+  { code: 'ap-southeast-1', label: 'Asia-Pacífico (Singapur)' },
+  { code: 'ap-northeast-1', label: 'Asia-Pacífico (Tokio)' },
 ]
 
 /** true si alguna tarifa de la traza no proviene del catálogo oficial cacheado. */

@@ -8,8 +8,8 @@ from app.simulator.types import InputSpec
 class LambdaCalculator(Calculator):
     service_code = "AWSLambda"
     label = "AWS Lambda"
-    description = "Funciones x86 o ARM/Graviton: solicitudes + duración en GB-s, con free tier opcional."
-    formula = "C = [max(0, N_req - F_req)·P_req + max(0, N_req·(M_MB/1024)·(T_ms/1000) - F_GBs)·P_GBs]·(1 - d_SP)"
+    description = "Funciones x86 o ARM/Graviton: solicitudes + duración en GB-s, con capa gratuita opcional."
+    formula = "C = [max(0, N_sol - F_sol)·P_sol + max(0, N_sol·(M_MB/1024)·(T_ms/1000) - F_GBs)·P_GBs]·(1 - d_PA)"
     inputs = (
         InputSpec("requests_per_month", "Invocaciones por mes", default=1_000_000, unit="solicitudes"),
         InputSpec("avg_duration_ms", "Duración promedio", default=200, unit="ms"),
@@ -34,7 +34,7 @@ class LambdaCalculator(Calculator):
             "Costo duración", f"max(0, {gb_s} - {f_gbs}) · {p_gbs}", max(Decimal(0), gb_s - f_gbs) * p_gbs
         )
         return result.step(
-            "Total con Savings Plan",
+            "Total con plan de ahorro",
             f"({req_cost} + {dur_cost}) · (1 - {discounts.sp_rate})",
             (req_cost + dur_cost) * (1 - discounts.sp_rate),
         )

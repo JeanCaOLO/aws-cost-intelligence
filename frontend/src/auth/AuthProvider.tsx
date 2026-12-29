@@ -13,8 +13,9 @@ function translateAuthError(error: AuthError): string {
   if (msg.includes('rate limit') || error.status === 429) return 'Demasiados intentos. Espera un momento e inténtalo de nuevo.'
   if (msg.includes('password should be') || msg.includes('weak')) return 'La contraseña no cumple la política de seguridad (usa al menos 8 caracteres).'
   if (msg.includes('same password') || msg.includes('different from the old')) return 'La nueva contraseña debe ser distinta de la anterior.'
-  if (msg.includes('fetch') || msg.includes('network')) return 'No se pudo contactar a Supabase. Revisa tu conexión.'
-  return error.message
+  if (msg.includes('fetch') || msg.includes('network')) return 'No se pudo contactar al servidor. Revisa tu conexión.'
+  console.error(error)
+  return `No se pudo completar la operación${error.code ? ` (código ${error.code})` : ''}.`
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {

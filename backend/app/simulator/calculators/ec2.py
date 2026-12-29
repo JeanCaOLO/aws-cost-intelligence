@@ -16,9 +16,9 @@ IOPS_BASELINE = {"gp3": Decimal(3000), "io2": Decimal(0), "gp2": None}
 class EC2Calculator(Calculator):
     service_code = "AmazonEC2"
     label = "Amazon EC2 + EBS + IPv4"
-    description = "Instancias on-demand con volumen EBS por instancia y direcciones IPv4 públicas."
+    description = "Instancias bajo demanda con volumen EBS por instancia y direcciones IPv4 públicas."
     formula = (
-        "C = N_inst·H·P_hora·(1 - d_SP) + (V_GB·P_EBS + max(0, IOPS - base)·P_IOPS)·N_inst + N_IPv4·H·P_IPv4"
+        "C = N_inst·H·P_hora·(1 - d_PA) + (V_GB·P_EBS + max(0, IOPS - base)·P_IOPS)·N_inst + N_IPv4·H·P_IPv4"
     )
     inputs = (
         InputSpec("instance_type", "Tipo de instancia", type="select", default="t4g.medium", options=INSTANCE_TYPES),

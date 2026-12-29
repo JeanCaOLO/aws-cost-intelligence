@@ -17,7 +17,9 @@ export class DataError extends Error {
 }
 
 function fail(context: string, error: PostgrestError): never {
-  throw new DataError(`${context}: ${error.message}`, error.code)
+  // El detalle técnico llega en inglés: va a la consola y al usuario solo el contexto y el código.
+  console.error(context, error)
+  throw new DataError(`${context}${error.code ? ` (código ${error.code})` : ''}.`, error.code)
 }
 
 function asObject(value: unknown): Record<string, unknown> {
@@ -48,7 +50,7 @@ export async function fetchMembership(userId: string): Promise<Membership | null
     supabase.from('finops_member_accounts').select('account_id').eq('user_id', userId),
   ])
   const error = member.error ?? accounts.error
-  if (error) fail('No se pudo verificar la membresía FinOps', error)
+  if (error) fail('No se pudo verificar el acceso a la plataforma', error)
   if (!member.data) return null
   return {
     role: member.data.role,
@@ -195,7 +197,7 @@ export async function fetchBurnRate(hours = 24, accountId?: string | null): Prom
     p_hours: hours,
     ...(accountId ? { p_account_id: accountId } : {}),
   })
-  if (error) fail('No se pudo cargar el burn rate', error)
+  if (error) fail('No se pudo cargar el gasto por hora', error)
   const o = asObject(data)
   return {
     current_hourly_usd: num(o.current_hourly_usd),
@@ -233,7 +235,7 @@ export async function fetchLiveEvents(limit = 50, accountId?: string | null): Pr
     .limit(limit)
   if (accountId) query = query.eq('account_id', accountId)
   const { data, error } = await query
-  if (error) fail('No se pudieron cargar los eventos live', error)
+  if (error) fail('No se pudieron cargar los eventos en vivo', error)
   return (data ?? []).map((r) => ({
     ...r,
     hourly_cost_delta_usd: num(r.hourly_cost_delta_usd),

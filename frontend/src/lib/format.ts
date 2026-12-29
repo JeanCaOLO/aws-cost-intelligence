@@ -129,11 +129,18 @@ const SERVICE_ABBREVIATIONS: [RegExp, string][] = [
   [/^AWS Systems Manager$/i, 'Systems Manager'],
 ]
 
+/** AWS agrega palabras en inglés a algunos nombres de servicio. */
+const inSpanish = (name: string) =>
+  name
+    .replace(/ - Compute$/i, ' - Cómputo')
+    .replace(/ - Other$/i, ' - Otros')
+    .replace(/\(Amazon Bedrock Edition\)$/i, '(Amazon Bedrock)')
+
 export function shortServiceName(name: string | null | undefined): string {
   if (!name) return '—'
   const trimmed = name.trim()
   for (const [re, short] of SERVICE_ABBREVIATIONS) {
-    if (re.test(trimmed)) return trimmed.replace(re, short)
+    if (re.test(trimmed)) return inSpanish(trimmed.replace(re, short))
   }
-  return trimmed.replace(/^(Amazon|AWS)\s+/i, '')
+  return inSpanish(trimmed.replace(/^(Amazon|AWS)\s+/i, ''))
 }
