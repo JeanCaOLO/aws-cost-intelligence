@@ -182,3 +182,34 @@ def test_temporary_password_hides_data_until_changed(pg_dsn, seeded, make_user, 
         conn.execute("UPDATE auth.users SET encrypted_password = 'nuevo' WHERE id = %s", (uid,))
         as_user(conn, uid)
         assert conn.execute("SELECT COUNT(*) FROM cost_daily_facts").fetchone()[0] == 3
+
+
+def test_account_filter_narrows_but_never_widens(pg_dsn, seeded, make_user):
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("INSERT INTO aws_accounts (account_id, account_name, role_arn) VALUES (%s, 'mayoreo', 'arn')", (A2,))
+        # A2 solo tiene octubre: sin período, el filtro usa el último de ESA cuenta.
+        conn.execute("""INSERT INTO cost_daily_facts (billing_period, usage_date, account_id, service_code, usage_type,
+                            line_item_type, unblended_cost) VALUES ('2026-10-01', '2026-10-02', %s, 'AWSLambda', 'x', 'Usage', 4)""", (A2,))
+        conn.execute("""INSERT INTO live_hourly_burn_rate (snapshot_hour, account_id, service_code, estimated_hourly_usd)
+                        VALUES (date_trunc('hour', NOW()) - interval '1 hour', %s, 'AWSLambda', 0.1)""", (A2,))
+    admin, viewer = make_user("admin"), make_user("viewer", [A2])
+
+    def read(conn, acct):
+        s = conn.execute("SELECT cost_summary(NULL, %s)", (acct,)).fetchone()[0]
+        burn = conn.execute("SELECT live_burn_rate(24, %s)", (acct,)).fetchone()[0]
+        cross = conn.execute("SELECT SUM(unblended_cost) FROM cost_service_project(NULL, %s)", (acct,)).fetchone()[0]
+        daily = conn.execute("SELECT SUM(unblended_cost) FROM cost_daily(NULL, %s)", (acct,)).fetchone()[0]
+        return (s["billing_period"], float(s["total_unblended"]), float(cross or 0), float(daily or 0),
+                burn["current_hourly_usd"], len(burn["series"]))
+
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        as_user(conn, admin)
+        assert read(conn, A1) == ("2026-11-01", 12.0, 12.0, 12.0, 0.5, 2)
+        assert read(conn, A2) == ("2026-10-01", 4.0, 4.0, 4.0, 0.1, 1)
+        assert conn.execute("SELECT cost_summary('2026-10-01')").fetchone()[0]["total_unblended"] == 5
+        as_user(conn, viewer)
+        assert read(conn, A1) == (None, 0.0, 0.0, 0.0, 0, 0)
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("SET ROLE anon")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute("SELECT cost_summary(NULL, %s)", (A1,))

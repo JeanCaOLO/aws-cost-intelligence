@@ -252,6 +252,27 @@ Resources:
                 Action: ["ssm:GetParameter", "ssm:GetParameters"]
                 Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/finops/*"
 
+  # CUR 2.0 de cuentas miembro (FINOPS_MEMBER_CUR_BUCKETS). Solo buckets de la Organization, y cada
+  # bucket debe conceder ademas la lectura a este rol en su propia politica.
+  MemberCurReadPolicy:
+    Type: AWS::IAM::RolePolicy
+    Properties:
+      RoleName: !Ref FinOpsPlatformHostRole
+      PolicyName: FinOpsMemberCurRead
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action:
+              - "s3:GetObject"
+              - "s3:ListBucket"
+            Resource:
+              - "arn:aws:s3:::finops-cur2-*"
+              - "arn:aws:s3:::finops-cur2-*/*"
+            Condition:
+              StringEquals:
+                "aws:ResourceOrgID": !Ref AwsOrganizationId
+
   # Inventario y Cost Explorer directos de esta cuenta (aws_inventory_sync / cost_explorer_sync)
   DirectAccountSyncPolicy:
     Type: AWS::IAM::RolePolicy

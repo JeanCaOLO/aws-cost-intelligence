@@ -1,11 +1,13 @@
 import { Fragment, useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
+import { AccountFilter } from '../components/AccountFilter'
 import { IconChevron, IconSearch } from '../components/icons'
 import { Badge, Card, EmptyState, ErrorBanner, FilterBar, PageHeader, RefreshButton, SkeletonRows } from '../components/ui'
 import { fetchAccounts, fetchInventory, fetchInventoryFacets, INVENTORY_LIMIT, type InventoryResource } from '../lib/api'
 import type { Json } from '../lib/database.types'
 import { fmtDateTime, fmtRelative } from '../lib/format'
 import { btnPrimary, btnGhost, inputCls, labelCls, tableCls, tableWrapCls, tdCls, thCls } from '../lib/styles'
+import { useAccountFilter } from '../lib/useAccountFilter'
 import { useAsync } from '../lib/useAsync'
 
 const RUNNING = new Set(['running', 'available', 'active', 'in-use', 'enabled'])
@@ -115,7 +117,7 @@ function ResourceRow({ r, accountName, zebra }: { r: InventoryResource; accountN
 
 export default function InventoryPage() {
   const [params, setParams] = useSearchParams()
-  const accountId = params.get('account') ?? ''
+  const { accountId } = useAccountFilter()
   const serviceCode = params.get('service') ?? ''
   const state = params.get('state') ?? ''
   const search = params.get('q') ?? ''
@@ -131,7 +133,7 @@ export default function InventoryPage() {
   }
 
   const accounts = useAsync(fetchAccounts, 'accounts')
-  const facets = useAsync(fetchInventoryFacets, 'facets')
+  const facets = useAsync(() => fetchInventoryFacets(accountId), `facets:${accountId}`)
   const inventory = useAsync(
     () => fetchInventory({ accountId, serviceCode, state, search }),
     `inv:${accountId}:${serviceCode}:${state}:${search}`,
@@ -141,7 +143,7 @@ export default function InventoryPage() {
     () => new Map((accounts.data ?? []).map((a) => [a.account_id, a.account_name])),
     [accounts.data],
   )
-  const filtered = Boolean(accountId || serviceCode || state || search)
+  const filtered = Boolean(serviceCode || state || search)
   const rows = inventory.data ?? []
 
   function onSearch(e: FormEvent) {
@@ -156,30 +158,20 @@ export default function InventoryPage() {
         title="Inventario"
         subtitle="Recursos vivos detectados por Resource Explorer, EventBridge y las APIs Describe."
         actions={
-          <RefreshButton
-            loading={inventory.loading}
-            onClick={() => {
-              inventory.reload()
-              facets.reload()
-            }}
-          />
+          <>
+            <AccountFilter />
+            <RefreshButton
+              loading={inventory.loading}
+              onClick={() => {
+                inventory.reload()
+                facets.reload()
+              }}
+            />
+          </>
         }
       />
 
       <FilterBar as="form" onSubmit={onSearch}>
-        <div className="w-56">
-          <label htmlFor="f-account" className={labelCls}>
-            Cuenta
-          </label>
-          <select id="f-account" className={inputCls} value={accountId} onChange={(e) => update({ account: e.target.value })}>
-            <option value="">Todas</option>
-            {(accounts.data ?? []).map((a) => (
-              <option key={a.account_id} value={a.account_id}>
-                {a.account_name} ({a.account_id})
-              </option>
-            ))}
-          </select>
-        </div>
         <div className="w-48">
           <label htmlFor="f-service" className={labelCls}>
             Servicio
@@ -233,7 +225,7 @@ export default function InventoryPage() {
             className={`${btnGhost} min-h-10`}
             onClick={() => {
               setSearchInput('')
-              setParams(new URLSearchParams(), { replace: true })
+              update({ service: '', state: '', q: '' })
             }}
           >
             Limpiar filtros

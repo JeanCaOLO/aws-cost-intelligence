@@ -1,7 +1,8 @@
 """Planificador mínimo de tareas periódicas del host (sin dependencias externas).
 
     cur_etl         cada 6 h: período actual; y el anterior durante los primeros 5 días del mes
-                    (AWS sigue ajustando la factura del mes cerrado hasta su cierre definitivo)
+                    (AWS sigue ajustando la factura del mes cerrado hasta su cierre definitivo).
+                    Recorre FINOPS_CUR_BUCKET y los de FINOPS_MEMBER_CUR_BUCKETS
     burn_rate       cada hora (minuto 5): recalcula la hora actual aunque no lleguen eventos
     org_sync        diario
     pricing_sync    semanal (Price List Bulk API)
@@ -23,14 +24,23 @@ log = logging.getLogger("scheduler")
 
 
 def job_cur_etl() -> None:
+    from app.config import get_settings
     from app.ingestion.cur_duckdb_etl import ingest_cur_billing_period
 
     today = datetime.now(timezone.utc).date()
     periods = [today.replace(day=1)]
     if today.day <= 5:
         periods.append((today.replace(day=1) - timedelta(days=1)).replace(day=1))
-    for period in periods:
-        log.info("CUR %s -> %s", period, ingest_cur_billing_period(period))
+    failed: list[str] = []
+    for bucket in get_settings().cur_buckets:
+        for period in periods:
+            try:
+                log.info("CUR %s %s -> %s", bucket, period, ingest_cur_billing_period(period, bucket=bucket))
+            except Exception:  # noqa: BLE001 - un CUR con problemas no frena a los demás
+                log.exception("CUR %s %s falló", bucket, period)
+                failed.append(f"{bucket} {period:%Y-%m}")
+    if failed:
+        raise RuntimeError(f"CUR: falló en {', '.join(failed)}")
 
 
 def job_burn_rate() -> None:
@@ -101,7 +111,7 @@ def build_jobs() -> list[tuple[str, timedelta, Callable[[], None]]]:
     jobs.append(("burn_rate", timedelta(hours=1), job_burn_rate))
     # Un job sin su configuración fallaría en cada ciclo: se omite y se deja constancia en el log.
     optional = [
-        ("cur_etl", timedelta(hours=6), job_cur_etl, _configured(s.cur_bucket)),
+        ("cur_etl", timedelta(hours=6), job_cur_etl, bool(s.cur_buckets)),
         ("org_sync", timedelta(days=1), job_org_sync, _configured(s.org_reader_role_arn)),
         ("pricing_sync", timedelta(days=7), job_pricing_sync, _configured(s.pricing_services)),
     ]

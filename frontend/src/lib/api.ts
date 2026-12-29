@@ -99,8 +99,16 @@ function breakdown(value: Json | undefined, keyField: string, labelOf: (row: Rec
   })
 }
 
-export async function fetchCostSummary(period?: string | null): Promise<CostSummary> {
-  const { data, error } = await supabase.rpc('cost_summary', period ? { p_period: period } : {})
+/** Período y cuenta opcionales: sin valor, la RPC usa el más reciente y todas las cuentas visibles. */
+function costArgs(period?: string | null, accountId?: string | null) {
+  const args: { p_period?: string; p_account_id?: string } = {}
+  if (period) args.p_period = period
+  if (accountId) args.p_account_id = accountId
+  return args
+}
+
+export async function fetchCostSummary(period?: string | null, accountId?: string | null): Promise<CostSummary> {
+  const { data, error } = await supabase.rpc('cost_summary', costArgs(period, accountId))
   if (error) fail('No se pudo cargar el resumen de costos', error)
   const o = asObject(data) as Record<string, Json | undefined>
   return {
@@ -124,8 +132,11 @@ export interface ServiceProjectCost {
 }
 
 /** Cruce servicio × proyecto del período, para los desgloses jerárquicos. */
-export async function fetchCostServiceProject(period?: string | null): Promise<ServiceProjectCost[]> {
-  const { data, error } = await supabase.rpc('cost_service_project', period ? { p_period: period } : {})
+export async function fetchCostServiceProject(
+  period?: string | null,
+  accountId?: string | null,
+): Promise<ServiceProjectCost[]> {
+  const { data, error } = await supabase.rpc('cost_service_project', costArgs(period, accountId))
   if (error) fail('No se pudo cargar el desglose servicio × proyecto', error)
   return asArray(data as Json).map((raw) => {
     const row = asObject(raw)
@@ -145,10 +156,7 @@ export interface DailyCost {
 }
 
 export async function fetchCostDaily(period?: string | null, accountId?: string | null): Promise<DailyCost[]> {
-  const args: { p_period?: string; p_account_id?: string } = {}
-  if (period) args.p_period = period
-  if (accountId) args.p_account_id = accountId
-  const { data, error } = await supabase.rpc('cost_daily', args)
+  const { data, error } = await supabase.rpc('cost_daily', costArgs(period, accountId))
   if (error) fail('No se pudo cargar el costo diario', error)
   return asArray(data).map((raw) => {
     const r = asObject(raw)
@@ -175,8 +183,11 @@ export interface BurnRate {
   series: BurnRatePoint[]
 }
 
-export async function fetchBurnRate(hours = 24): Promise<BurnRate> {
-  const { data, error } = await supabase.rpc('live_burn_rate', { p_hours: hours })
+export async function fetchBurnRate(hours = 24, accountId?: string | null): Promise<BurnRate> {
+  const { data, error } = await supabase.rpc('live_burn_rate', {
+    p_hours: hours,
+    ...(accountId ? { p_account_id: accountId } : {}),
+  })
   if (error) fail('No se pudo cargar el burn rate', error)
   const o = asObject(data)
   return {
@@ -205,14 +216,16 @@ export interface LiveEvent {
   monthly_impact_usd: number
 }
 
-export async function fetchLiveEvents(limit = 50): Promise<LiveEvent[]> {
-  const { data, error } = await supabase
+export async function fetchLiveEvents(limit = 50, accountId?: string | null): Promise<LiveEvent[]> {
+  let query = supabase
     .from('live_resource_events')
     .select(
       'event_id, event_time, account_id, region, service_code, event_name, resource_id, hourly_cost_delta_usd, monthly_impact_usd',
     )
     .order('event_time', { ascending: false })
     .limit(limit)
+  if (accountId) query = query.eq('account_id', accountId)
+  const { data, error } = await query
   if (error) fail('No se pudieron cargar los eventos live', error)
   return (data ?? []).map((r) => ({
     ...r,
@@ -241,11 +254,14 @@ export interface Reconciliation {
   variance_amount: number
   cur_total_net_amortized: number
   status: 'reconciled' | 'mismatch'
+  /** Cuentas que trae el CUR conciliado (una fila por CUR y período). */
+  account_ids: string[]
   reconciled_at: string | null
 }
 
-export async function fetchReconciliations(limit?: number): Promise<Reconciliation[]> {
+export async function fetchReconciliations(limit?: number, accountId?: string | null): Promise<Reconciliation[]> {
   let query = supabase.from('bill_reconciliation').select('*').order('billing_period', { ascending: false })
+  if (accountId) query = query.contains('account_ids', [accountId])
   if (limit) query = query.limit(limit)
   const { data, error } = await query
   if (error) fail('No se pudo cargar la conciliación', error)
@@ -287,8 +303,10 @@ export async function fetchInventory(filters: InventoryFilters): Promise<Invento
 }
 
 /** Valores distintos para los filtros del inventario (muestra acotada). */
-export async function fetchInventoryFacets(): Promise<{ services: string[]; states: string[] }> {
-  const { data, error } = await supabase.from('resources_inventory').select('service_code, state').limit(5000)
+export async function fetchInventoryFacets(accountId?: string | null): Promise<{ services: string[]; states: string[] }> {
+  let query = supabase.from('resources_inventory').select('service_code, state').limit(5000)
+  if (accountId) query = query.eq('account_id', accountId)
+  const { data, error } = await query
   if (error) fail('No se pudieron cargar los filtros del inventario', error)
   const services = new Set<string>()
   const states = new Set<string>()

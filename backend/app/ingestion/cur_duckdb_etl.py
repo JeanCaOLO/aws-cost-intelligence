@@ -116,10 +116,19 @@ def load_period(
     # Las cuentas que el CUR no trae se cargan desde Cost Explorer: sus filas no se tocan ni se concilian.
     accounts = sorted({r[1] for r in rows if r[1]})
     with pg.transaction(), pg.cursor() as cur:
+        # Cada CUR reemplaza solo lo suyo: sus cuentas y las que traía en la entrega anterior.
+        # Dos CUR no deben traer la misma cuenta (p. ej. el de la Organization y el de un miembro).
+        cur.execute(
+            """DELETE FROM bill_reconciliation
+               WHERE billing_period = %s AND (account_ids && %s::varchar[] OR account_ids = %s::varchar[])
+               RETURNING account_ids""",
+            (period, accounts, accounts),
+        )
+        previous = {a for row in cur.fetchall() for a in row[0]}
         cur.execute(
             """DELETE FROM cost_daily_facts WHERE billing_period = %s
-               AND (operation IS DISTINCT FROM 'CostExplorer' OR account_id = ANY(%s))""",
-            (period, accounts),
+               AND (account_id = ANY(%s) OR (account_id = ANY(%s) AND operation IS DISTINCT FROM 'CostExplorer'))""",
+            (period, accounts, sorted(previous)),
         )
         with cur.copy(
             """COPY cost_daily_facts (
@@ -133,8 +142,8 @@ def load_period(
 
         cur.execute(
             """SELECT COALESCE(SUM(unblended_cost), 0) FROM cost_daily_facts
-               WHERE billing_period = %s AND operation IS DISTINCT FROM 'CostExplorer'""",
-            (period,),
+               WHERE billing_period = %s AND account_id = ANY(%s)""",
+            (period, accounts),
         )
         db_total = Decimal(str(cur.fetchone()[0]))
         variance = totals.total_unblended - db_total
@@ -144,18 +153,11 @@ def load_period(
             """
             INSERT INTO bill_reconciliation (
                 billing_period, cur_assembly_id, cur_row_count,
-                cur_total_unblended, db_total_unblended, cur_total_net_amortized, status
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s)
-            ON CONFLICT (billing_period) DO UPDATE SET
-                cur_assembly_id = EXCLUDED.cur_assembly_id,
-                cur_row_count = EXCLUDED.cur_row_count,
-                cur_total_unblended = EXCLUDED.cur_total_unblended,
-                db_total_unblended = EXCLUDED.db_total_unblended,
-                cur_total_net_amortized = EXCLUDED.cur_total_net_amortized,
-                status = EXCLUDED.status,
-                reconciled_at = NOW()
+                cur_total_unblended, db_total_unblended, cur_total_net_amortized, status, account_ids
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
             """,
-            (period, assembly_id, totals.row_count, totals.total_unblended, db_total, totals.total_net_amortized, status),
+            (period, assembly_id, totals.row_count, totals.total_unblended, db_total, totals.total_net_amortized, status,
+             accounts),
         )
 
         superseded = 0
@@ -172,6 +174,7 @@ def load_period(
 
     result = {
         "billing_period": period.isoformat(),
+        "accounts": accounts,
         "status": status,
         "cur_row_count": totals.row_count,
         "fact_rows": len(rows),
@@ -215,17 +218,19 @@ def ingest_cur_billing_period(
     assembly_id: str | None = None,
     pg_dsn: str | None = None,
     project_tag_key: str | None = None,
+    bucket: str | None = None,
 ) -> dict:
     settings = get_settings()
+    bucket = bucket or settings.cur_bucket
     period = period.replace(day=1)
     if source is None:
-        if not settings.cur_bucket:
-            raise ValueError("Defina FINOPS_CUR_BUCKET o pase --source")
-        if not period_has_data(settings.cur_bucket, settings.cur_prefix, period):
-            log.info("CUR %s: sin datos todavía en s3://%s/%s", period, settings.cur_bucket, settings.cur_prefix)
+        if not bucket:
+            raise ValueError("Defina FINOPS_CUR_BUCKET o pase --bucket o --source")
+        if not period_has_data(bucket, settings.cur_prefix, period):
+            log.info("CUR %s: sin datos todavía en s3://%s/%s", period, bucket, settings.cur_prefix)
             return {"billing_period": period.isoformat(), "status": "no_data_yet"}
-        source = cur_period_glob(settings.cur_bucket, settings.cur_prefix, period)
-        assembly_id = assembly_id or read_manifest_execution_id(settings.cur_bucket, settings.cur_prefix, period)
+        source = cur_period_glob(bucket, settings.cur_prefix, period)
+        assembly_id = assembly_id or read_manifest_execution_id(bucket, settings.cur_prefix, period)
 
     con = connect_duckdb(source)
     try:
@@ -241,11 +246,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Ingesta y conciliación CUR 2.0 de un período")
     parser.add_argument("--period", required=True, help="Período de facturación YYYY-MM")
     parser.add_argument("--source", help="Glob Parquet (s3://... o local). Por defecto, el bucket CUR configurado.")
+    parser.add_argument("--bucket", help="Bucket CUR de otra cuenta (ver FINOPS_MEMBER_CUR_BUCKETS)")
     parser.add_argument("--assembly-id", help="Identificador de la entrega CUR")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     period = datetime.strptime(args.period, "%Y-%m").date()
-    print(json.dumps(ingest_cur_billing_period(period, args.source, args.assembly_id), indent=2))
+    print(json.dumps(ingest_cur_billing_period(period, args.source, args.assembly_id, bucket=args.bucket), indent=2))
 
 
 if __name__ == "__main__":
