@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router'
+import { useAuth } from '../auth/context'
 import { BarList, BurnRateChart, DailyCostChart } from '../components/charts'
 import { IconActivity, IconAlert, IconArrowRight, IconCheck, IconCosts, IconMinus, IconTrendUp, IconWallet } from '../components/icons'
 import { LiveEventsTable } from '../components/LiveEventsTable'
@@ -69,6 +70,7 @@ function ReconciliationLight({ row }: { row: Reconciliation | null }) {
 export default function DashboardPage() {
   const summary = useAsync(() => fetchCostSummary(), 'summary')
   const burn = useAsync(() => fetchBurnRate(24), 'burn')
+  const { isAdmin } = useAuth()
   const recon = useAsync(() => fetchReconciliations(1), 'recon')
   const daily = useAsync(() => fetchCostDaily(), 'daily')
   const events = useAsync(() => fetchLiveEvents(50), 'events')
@@ -154,26 +156,28 @@ export default function DashboardPage() {
       </div>
 
       <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-3">
-        <Card
-          title="Conciliación del último período"
-          subtitle="CUR 2.0 Parquet vs. PostgreSQL"
-          actions={
-            <Link to="/reconciliation" className={linkCls}>
-              Historial <IconArrowRight size={13} />
-            </Link>
-          }
-        >
-          {recon.error ? (
-            <ErrorBanner error={recon.error} onRetry={recon.reload} />
-          ) : recon.loading && !recon.data ? (
-            <SkeletonRows rows={3} />
-          ) : (
-            <ReconciliationLight row={recon.data?.[0] ?? null} />
-          )}
-        </Card>
+        {isAdmin && (
+          <Card
+            title="Conciliación del último período"
+            subtitle="CUR 2.0 Parquet vs. PostgreSQL"
+            actions={
+              <Link to="/reconciliation" className={linkCls}>
+                Historial <IconArrowRight size={13} />
+              </Link>
+            }
+          >
+            {recon.error ? (
+              <ErrorBanner error={recon.error} onRetry={recon.reload} />
+            ) : recon.loading && !recon.data ? (
+              <SkeletonRows rows={3} />
+            ) : (
+              <ReconciliationLight row={recon.data?.[0] ?? null} />
+            )}
+          </Card>
+        )}
 
         <Card
-          className="xl:col-span-2"
+          className={isAdmin ? 'xl:col-span-2' : 'xl:col-span-3'}
           title="Costo diario"
           subtitle={hasCostData ? `${periodLabel} · unblended vs. net amortized` : 'Período más reciente'}
           actions={

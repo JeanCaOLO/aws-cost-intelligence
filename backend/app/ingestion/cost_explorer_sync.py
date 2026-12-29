@@ -5,7 +5,7 @@ la exportación. Cost Explorer devuelve al instante el histórico de la cuenta (
 que sirve para poblar el dashboard mientras tanto.
 
 - Se escriben filas en ``cost_daily_facts`` con ``operation = 'CostExplorer'`` para distinguirlas.
-- Un periodo que ya fue cargado y conciliado desde el CUR (``bill_reconciliation``) NO se toca:
+- Un periodo de la cuenta ya cargado y conciliado desde el CUR (``bill_reconciliation``) NO se toca:
   el CUR es la fuente oficial y siempre gana.
 - Cada carga reemplaza por completo las filas de Cost Explorer de los periodos que abarca.
 - Con una etiqueta de asignación de costos activa (por defecto ``Project``), el uso se consulta por
@@ -30,6 +30,7 @@ from typing import Any, Iterable, Iterator
 import boto3
 import psycopg
 
+from app.aws_session import member_session
 from app.config import get_settings
 
 log = logging.getLogger(__name__)
@@ -142,14 +143,21 @@ def fetch_rows(ce, account_id: str, start: date, end: date, tag_key: str | None 
     return [r for r in rows if r.unblended != 0 or r.net_amortized != 0 or r.usage_amount != 0]
 
 
-def cur_owned_periods(pg: psycopg.Connection) -> set[date]:
-    return {r[0] for r in pg.execute("SELECT billing_period FROM public.bill_reconciliation").fetchall()}
+def cur_owned_periods(pg: psycopg.Connection, account_id: str) -> set[date]:
+    """Periodos conciliados en los que el CUR trae esta cuenta (un CUR de otra cuenta no la cubre)."""
+    return {r[0] for r in pg.execute(
+        """SELECT r.billing_period FROM public.bill_reconciliation r
+           WHERE EXISTS (SELECT 1 FROM public.cost_daily_facts f
+                         WHERE f.billing_period = r.billing_period AND f.account_id = %s
+                           AND f.operation IS DISTINCT FROM %s)""",
+        (account_id, SOURCE),
+    ).fetchall()}
 
 
 def load_rows(pg: psycopg.Connection, account_id: str, periods: Iterable[date], rows: list[FactRow],
               tag_key: str | None = None) -> dict[str, Any]:
     """Reemplaza, en una transacción, las filas de Cost Explorer de la cuenta en los periodos dados."""
-    skip = cur_owned_periods(pg)
+    skip = cur_owned_periods(pg, account_id)
     target = sorted(p for p in set(periods) if p not in skip)
     keep = [r for r in rows if r.billing_period in target]
     with pg.transaction():
@@ -233,8 +241,10 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--months", type=int, default=6)
     ap.add_argument("--environment", default="sandbox")
+    ap.add_argument("--role-arn", help="rol de solo lectura de otra cuenta; por defecto, las credenciales propias")
     args = ap.parse_args()
-    log.info("Cost Explorer sync: %s", sync(args.months, args.environment))
+    session = member_session(args.role_arn) if args.role_arn else None
+    log.info("Cost Explorer sync: %s", sync(args.months, args.environment, session=session))
 
 
 if __name__ == "__main__":

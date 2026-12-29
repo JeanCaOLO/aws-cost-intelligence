@@ -10,7 +10,9 @@ export interface AuthContextValue {
   user: User | null
   membership: MembershipStatus
   membershipError: string | null
-  /** El usuario llegó desde un enlace de invitación/recuperación y debe definir contraseña. */
+  /** admin: ve todas las cuentas y la conciliación; viewer: solo sus cuentas asignadas. */
+  isAdmin: boolean
+  /** Llegó desde un enlace de invitación/recuperación o entró con una contraseña temporal. */
   passwordSetupRequired: boolean
   signIn: (email: string, password: string) => Promise<string | null>
   /** Redirige a Google; solo devuelve si no se pudo iniciar (mensaje de error). */

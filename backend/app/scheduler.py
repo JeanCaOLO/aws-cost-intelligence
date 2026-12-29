@@ -8,6 +8,7 @@
     ce_sync         diario, solo con FINOPS_DIRECT_ACCOUNT_SYNC=true: costos de Cost Explorer de la
                     cuenta de las credenciales (arranque antes del CUR; no pisa periodos conciliados)
     inventory_sync  cada 6 h, misma condición: inventario directo de esa cuenta
+                    Ambas se repiten para cada rol de FINOPS_DIRECT_ACCOUNT_ROLE_ARNS (otras cuentas)
 
 Uso:  python -m app.scheduler
 """
@@ -57,17 +58,35 @@ def job_pricing_sync() -> None:
          [x.strip() for x in s.pricing_regions.split(",") if x.strip()])
 
 
+def _for_each_account(label: str, fn: Callable[..., object]) -> None:
+    """Ejecuta fn con la cuenta propia (None) y con cada cuenta por rol; un fallo no frena a las demás."""
+    from app.aws_session import member_session
+    from app.config import get_settings
+
+    failed: list[str] = []
+    for role_arn in [None, *get_settings().direct_role_arns]:
+        try:
+            log.info("%s -> %s", label, fn(session=member_session(role_arn) if role_arn else None))
+        except Exception:  # noqa: BLE001
+            log.exception("%s falló en %s", label, role_arn or "la cuenta propia")
+            failed.append(role_arn or "cuenta propia")
+    if failed:
+        raise RuntimeError(f"{label}: falló en {', '.join(failed)}")
+
+
 def job_ce_sync() -> None:
+    from functools import partial
+
     from app.ingestion.cost_explorer_sync import sync
 
     # Mes en curso y anterior (AWS sigue ajustando el cerrado); el histórico ya quedó cargado.
-    log.info("Cost Explorer -> %s", sync(months=2))
+    _for_each_account("Cost Explorer", partial(sync, months=2))
 
 
 def job_inventory_sync() -> None:
     from app.ingestion.aws_inventory_sync import sync
 
-    log.info("Inventario -> %s", sync())
+    _for_each_account("Inventario", sync)
 
 
 def build_jobs() -> list[tuple[str, timedelta, Callable[[], None]]]:

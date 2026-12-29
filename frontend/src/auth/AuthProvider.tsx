@@ -1,6 +1,6 @@
 import type { AuthError, Session } from '@supabase/supabase-js'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { fetchIsMember } from '../lib/api'
+import { fetchMembership } from '../lib/api'
 import { initialAuthLinkType, supabase } from '../lib/supabase'
 import { AuthContext, type AuthContextValue, type MembershipStatus } from './context'
 
@@ -20,11 +20,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [membershipTick, setMembershipTick] = useState(0)
   // Resultado de la última verificación, etiquetado con la clave (usuario + reintento) a la que corresponde.
-  const [membership, setMembership] = useState<{ for: string | null; status: MembershipStatus; error: string | null }>({
-    for: null,
-    status: 'unknown',
-    error: null,
-  })
+  const [membership, setMembership] = useState<{
+    for: string | null
+    status: MembershipStatus
+    error: string | null
+    isAdmin: boolean
+    mustChangePassword: boolean
+  }>({ for: null, status: 'unknown', error: null, isAdmin: false, mustChangePassword: false })
   const [passwordSetupRequired, setPasswordSetupRequired] = useState(initialAuthLinkType !== null)
 
   useEffect(() => {
@@ -52,22 +54,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // RLS devuelve vacío a quien no está en finops_members: se detecta explícitamente tras el login.
   useEffect(() => {
-    if (!membershipKey) return
+    if (!membershipKey || !userId) return
     let active = true
-    fetchIsMember().then(
-      (isMember) => {
-        if (active) setMembership({ for: membershipKey, status: isMember ? 'member' : 'not_member', error: null })
+    fetchMembership(userId).then(
+      (m) => {
+        if (!active) return
+        setMembership({
+          for: membershipKey,
+          status: m ? 'member' : 'not_member',
+          error: null,
+          isAdmin: m?.role === 'admin',
+          mustChangePassword: m?.mustChangePassword ?? false,
+        })
       },
       (err: unknown) => {
         if (active) {
-          setMembership({ for: membershipKey, status: 'error', error: err instanceof Error ? err.message : String(err) })
+          setMembership({
+            for: membershipKey,
+            status: 'error',
+            error: err instanceof Error ? err.message : String(err),
+            isAdmin: false,
+            mustChangePassword: false,
+          })
         }
       },
     )
     return () => {
       active = false
     }
-  }, [membershipKey])
+  }, [membershipKey, userId])
 
   const signIn = useCallback(async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
@@ -97,6 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { error } = await supabase.auth.updateUser({ password })
     if (error) return translateAuthError(error)
     setPasswordSetupRequired(false)
+    setMembershipTick((t) => t + 1) // la base ya levantó el bloqueo de contraseña temporal
     if (window.location.hash) window.history.replaceState(null, '', window.location.pathname + window.location.search)
     return null
   }, [])
@@ -105,14 +121,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AuthContextValue>(() => {
     // Mientras no llegue la verificación de la clave actual, el estado es "checking".
-    const current = membership.for === membershipKey ? membership : { status: 'checking' as const, error: null }
+    const current = membership.for === membershipKey ? membership : { status: 'checking' as const, error: null, isAdmin: false, mustChangePassword: false }
     return {
       initializing,
       session,
       user: session?.user ?? null,
       membership: membershipKey ? current.status : 'unknown',
       membershipError: membershipKey ? current.error : null,
-      passwordSetupRequired: passwordSetupRequired && session !== null,
+      isAdmin: current.isAdmin,
+      passwordSetupRequired: (passwordSetupRequired || current.mustChangePassword) && session !== null,
       signIn,
       signInWithGoogle,
       signOut,

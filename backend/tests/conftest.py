@@ -17,7 +17,7 @@ CREATE ROLE anon NOLOGIN;
 CREATE ROLE authenticated NOLOGIN;
 CREATE ROLE service_role NOLOGIN BYPASSRLS;
 CREATE SCHEMA auth;
-CREATE TABLE auth.users (id UUID PRIMARY KEY, email TEXT);
+CREATE TABLE auth.users (id UUID PRIMARY KEY, email TEXT, encrypted_password TEXT);
 CREATE FUNCTION auth.uid() RETURNS UUID LANGUAGE sql STABLE AS $$
     SELECT COALESCE(
         NULLIF(current_setting('request.jwt.claim.sub', true), ''),
@@ -61,11 +61,16 @@ def pg(pg_dsn):
 
 @pytest.fixture
 def make_user(pg):
-    def _make(role: str | None = "viewer") -> uuid.UUID:
+    def _make(role: str | None = "viewer", accounts: list[str] | None = None) -> uuid.UUID:
+        """viewer: con acceso a las cuentas dadas (por defecto, todas las que existan en ese momento)."""
         uid = uuid.uuid4()
         pg.execute("INSERT INTO auth.users (id, email) VALUES (%s, %s)", (uid, f"{uid.hex[:8]}@example.com"))
         if role:
             pg.execute("INSERT INTO public.finops_members (user_id, role) VALUES (%s, %s)", (uid, role))
+        if role == "viewer":
+            pg.execute("""INSERT INTO public.finops_member_accounts (user_id, account_id)
+                          SELECT %s, account_id FROM public.aws_accounts WHERE %s::text[] IS NULL OR account_id = ANY(%s)""",
+                       (uid, accounts, accounts))
         return uid
 
     return _make

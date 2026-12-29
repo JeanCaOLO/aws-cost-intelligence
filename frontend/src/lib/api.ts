@@ -33,10 +33,21 @@ const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : 
 // ---------------------------------------------------------------------------------------------
 // Membresía
 // ---------------------------------------------------------------------------------------------
-export async function fetchIsMember(): Promise<boolean> {
-  const { data, error } = await supabase.rpc('is_finops_member')
+export interface Membership {
+  role: 'viewer' | 'admin'
+  /** Entró con una contraseña temporal: la RLS no muestra datos hasta que la cambie. */
+  mustChangePassword: boolean
+}
+
+/** Membresía del usuario, o null si no está en finops_members. */
+export async function fetchMembership(userId: string): Promise<Membership | null> {
+  const { data, error } = await supabase
+    .from('finops_members')
+    .select('role, must_change_password')
+    .eq('user_id', userId)
+    .maybeSingle()
   if (error) fail('No se pudo verificar la membresía FinOps', error)
-  return data === true
+  return data ? { role: data.role, mustChangePassword: data.must_change_password } : null
 }
 
 export async function fetchIsAdmin(): Promise<boolean> {

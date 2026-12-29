@@ -68,6 +68,11 @@ Resources:
                   - "s3:ListAllMyBuckets"
                   - "s3:GetBucketLocation"
                   - "cloudwatch:GetMetricData"
+                  - "cloudwatch:GetMetricStatistics"
+                  - "elasticloadbalancing:DescribeLoadBalancers"
+                  - "ce:GetCostAndUsage"
+                  - "ce:GetTags"
+                  - "iam:ListAccountAliases"
                   - "compute-optimizer:Get*"
                 Resource: "*"
               - Sid: ExplicitDenyBusinessDataRead
