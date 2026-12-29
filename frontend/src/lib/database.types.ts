@@ -61,6 +61,7 @@ export type Database = {
           user_id: string
           role: 'viewer' | 'admin'
           created_at: string
+          must_change_password: boolean
         }
         Insert: {
           user_id: string

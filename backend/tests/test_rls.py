@@ -126,3 +126,59 @@ def test_cost_service_project_crosses_both_dimensions(pg_dsn, seeded, make_user)
         conn.execute("SET ROLE anon")
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             conn.execute("SELECT * FROM cost_service_project()")
+
+
+A2 = "222222222222"
+
+
+def test_viewer_only_sees_assigned_accounts(pg_dsn, seeded, make_user):
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("INSERT INTO aws_accounts (account_id, account_name, role_arn) VALUES (%s, 'mayoreo', 'arn')", (A2,))
+        conn.execute("""INSERT INTO cost_daily_facts (billing_period, usage_date, account_id, service_code, usage_type,
+                            line_item_type, unblended_cost) VALUES ('2026-11-01', '2026-11-02', %s, 'AWSLambda', 'x', 'Usage', 4)""", (A2,))
+        conn.execute("""INSERT INTO live_hourly_burn_rate (snapshot_hour, account_id, service_code, estimated_hourly_usd)
+                        VALUES (date_trunc('hour', NOW()), %s, 'AWSLambda', 0.1)""", (A2,))
+        conn.execute("""INSERT INTO resources_inventory (account_id, region, service_code, resource_type, resource_arn, resource_id)
+                        VALUES (%s, 'r', 's', 't', 'arn1', 'a'), (%s, 'r', 's', 't', 'arn2', 'b')""", (A1, A2))
+        conn.execute("""INSERT INTO live_resource_events (event_id, event_time, account_id, region, service_code, event_name)
+                        VALUES ('e1', NOW(), %s, 'r', 's', 'x'), ('e2', NOW(), %s, 'r', 's', 'x')""", (A1, A2))
+        conn.execute("""INSERT INTO bill_reconciliation (billing_period, cur_assembly_id, cur_row_count, cur_total_unblended,
+                            db_total_unblended, cur_total_net_amortized, status) VALUES ('2026-11-01', 'a', 1, 12, 12, 12, 'reconciled')""")
+        conn.execute("INSERT INTO simulation_scenarios (name) VALUES ('ajeno')")
+    viewer, unassigned, admin = make_user("viewer", [A2]), make_user("viewer", []), make_user("admin")
+    tables = ["aws_accounts", "cost_daily_facts", "resources_inventory", "live_resource_events", "live_hourly_burn_rate"]
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        as_user(conn, viewer)
+        for t in tables:
+            assert conn.execute(f"SELECT DISTINCT account_id FROM {t}").fetchall() == [(A2,)], t
+        assert conn.execute("SELECT cost_summary('2026-11-01')").fetchone()[0]["total_unblended"] == 4
+        assert conn.execute("SELECT * FROM cost_daily('2026-11-01', %s)", (A1,)).fetchall() == []
+        assert [r[0] for r in conn.execute("SELECT * FROM cost_service_project('2026-11-01')")] == ["AWSLambda"]
+        assert conn.execute("SELECT live_burn_rate(24)").fetchone()[0]["current_hourly_usd"] == 0.1
+        for t in ("bill_reconciliation", "simulation_scenarios"):
+            assert conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] == 0, t
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):  # no puede darse otra cuenta
+            conn.execute("INSERT INTO finops_member_accounts (user_id, account_id) VALUES (%s, %s)", (viewer, A1))
+        assert conn.execute("UPDATE finops_members SET role = 'admin'").rowcount == 0
+        as_user(conn, unassigned)
+        assert all(conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] == 0 for t in tables)
+        as_user(conn, admin)
+        assert all(conn.execute(f"SELECT COUNT(DISTINCT account_id) FROM {t}").fetchone()[0] == 2 for t in tables)
+        assert conn.execute("SELECT COUNT(*) FROM bill_reconciliation").fetchone()[0] == 1
+
+
+@pytest.mark.parametrize("role", ["viewer", "admin"])
+def test_temporary_password_hides_data_until_changed(pg_dsn, seeded, make_user, role):
+    uid = make_user(role)
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("UPDATE finops_members SET must_change_password = TRUE WHERE user_id = %s", (uid,))
+        as_user(conn, uid)
+        assert conn.execute("SELECT must_change_password FROM finops_members WHERE user_id = %s", (uid,)).fetchone()[0]
+        assert conn.execute("SELECT COUNT(*) FROM cost_daily_facts").fetchone()[0] == 0
+        assert conn.execute("UPDATE finops_members SET must_change_password = FALSE").rowcount == 0
+        conn.execute("RESET ROLE")
+        conn.execute("UPDATE auth.users SET email = 'otro@example.com' WHERE id = %s", (uid,))  # no levanta el bloqueo
+        assert conn.execute("SELECT must_change_password FROM finops_members WHERE user_id = %s", (uid,)).fetchone()[0]
+        conn.execute("UPDATE auth.users SET encrypted_password = 'nuevo' WHERE id = %s", (uid,))
+        as_user(conn, uid)
+        assert conn.execute("SELECT COUNT(*) FROM cost_daily_facts").fetchone()[0] == 3

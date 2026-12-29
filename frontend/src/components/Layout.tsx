@@ -15,7 +15,7 @@ import {
 } from './icons'
 import { Spinner } from './ui'
 
-type NavItem = { to: string; label: string; icon: (p: { size?: number; className?: string }) => ReactNode; end?: boolean }
+type NavItem = { to: string; label: string; icon: (p: { size?: number; className?: string }) => ReactNode; end?: boolean; adminOnly?: boolean }
 
 const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   { title: 'General', items: [{ to: '/', label: 'Dashboard', icon: IconDashboard, end: true }] },
@@ -23,7 +23,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     title: 'Costos',
     items: [
       { to: '/costs', label: 'Costos', icon: IconCosts },
-      { to: '/reconciliation', label: 'Conciliación', icon: IconReconcile },
+      { to: '/reconciliation', label: 'Conciliación', icon: IconReconcile, adminOnly: true },
     ],
   },
   {
@@ -45,7 +45,7 @@ function initials(email: string | undefined): string {
 }
 
 function SidebarContent({ onNavigate, onClose }: { onNavigate?: () => void; onClose?: () => void }) {
-  const { user, signOut } = useAuth()
+  const { user, isAdmin, signOut } = useAuth()
   const [signingOut, setSigningOut] = useState(false)
 
   return (
@@ -76,7 +76,7 @@ function SidebarContent({ onNavigate, onClose }: { onNavigate?: () => void; onCl
               {group.title}
             </div>
             <ul className="space-y-0.5">
-              {group.items.map(({ to, label, icon: Icon, end }) => (
+              {group.items.filter((i) => isAdmin || !i.adminOnly).map(({ to, label, icon: Icon, end }) => (
                 <li key={to}>
                   <NavLink
                     to={to}
@@ -125,7 +125,7 @@ function SidebarContent({ onNavigate, onClose }: { onNavigate?: () => void; onCl
             <div className="truncate text-xs font-semibold text-white" title={user?.email ?? ''}>
               {user?.email}
             </div>
-            <div className="text-[11px] text-slate-500">Miembro FinOps</div>
+            <div className="text-[11px] text-slate-500">{isAdmin ? 'Administrador' : 'Solo lectura'}</div>
           </div>
           <button
             type="button"

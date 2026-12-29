@@ -58,7 +58,7 @@ def current_member(
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token inválido", {"WWW-Authenticate": "Bearer"}) from exc
 
     role = session.execute(
-        text("SELECT role FROM public.finops_members WHERE user_id = :uid"), {"uid": user_id}
+        text("SELECT role FROM public.finops_members WHERE user_id = :uid AND NOT must_change_password"), {"uid": user_id}
     ).scalar()
     if role is None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "El usuario no es miembro de la plataforma FinOps")

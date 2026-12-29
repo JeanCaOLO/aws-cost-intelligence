@@ -201,17 +201,17 @@ def process_event(conn: Connection, event: dict[str, Any], prices: PriceBook) ->
 
 
 RECOMPUTE_SQL = """
-WITH cutoff AS (SELECT MAX(usage_date) AS d FROM public.cost_daily_facts),
+-- Último día por cuenta: el CUR y Cost Explorer no llegan al mismo día.
+WITH cutoff AS (SELECT account_id, MAX(usage_date) AS d FROM public.cost_daily_facts GROUP BY 1),
 baseline AS (
     SELECT f.account_id, f.service_code, SUM(f.unblended_cost) / 24 AS hourly
-    FROM public.cost_daily_facts f, cutoff
-    WHERE f.usage_date = cutoff.d
-      AND f.line_item_type IN ('Usage', 'DiscountedUsage', 'SavingsPlanCoveredUsage')
+    FROM public.cost_daily_facts f JOIN cutoff ON cutoff.account_id = f.account_id AND cutoff.d = f.usage_date
+    WHERE f.line_item_type IN ('Usage', 'DiscountedUsage', 'SavingsPlanCoveredUsage')
     GROUP BY 1, 2
 ),
 deltas AS (
     SELECT e.account_id, e.service_code, SUM(e.hourly_cost_delta_usd) AS hourly
-    FROM public.live_resource_events e, cutoff
+    FROM public.live_resource_events e LEFT JOIN cutoff ON cutoff.account_id = e.account_id
     WHERE e.event_time >= COALESCE(cutoff.d + 1, '-infinity'::date)
     GROUP BY 1, 2
 )

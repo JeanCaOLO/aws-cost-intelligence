@@ -54,6 +54,16 @@ INSERT INTO public.finops_members (user_id, role)
 SELECT id, 'admin' FROM auth.users WHERE email = '<correo>';
 ```
 
+- `admin` ve todas las cuentas y la conciliación. `viewer` ve **solo** las cuentas de
+  `finops_member_accounts` (sin ninguna asignada no ve datos). Lo aplica la RLS, no la pantalla.
+- `must_change_password = TRUE` (contraseña temporal) oculta los datos hasta que el usuario la cambie.
+
+```sql
+INSERT INTO public.finops_members (user_id, role) SELECT id, 'viewer' FROM auth.users WHERE email = '<correo>';
+INSERT INTO public.finops_member_accounts (user_id, account_id)
+SELECT id, '<cuenta AWS>' FROM auth.users WHERE email = '<correo>';
+```
+
 ## Desarrollo local
 
 ```bash
@@ -96,6 +106,9 @@ python -m app.ingestion.live_sqs_worker --recompute       # tasa por hora a part
   pisan un periodo ya conciliado desde el CUR (`bill_reconciliation`): cuando llega el CUR, manda el CUR.
 - Solo se cargan días cerrados (el día en curso viene incompleto).
 - Con `FINOPS_DIRECT_ACCOUNT_SYNC=true` el scheduler las repite solo (costos diario, inventario cada 6 h).
+- **Más cuentas:** desplegar `infra/stacksets/finops-readonly-and-events.yaml` en la cuenta nueva y agregar el
+  ARN del rol a `FINOPS_DIRECT_ACCOUNT_ROLE_ARNS` (con su `FINOPS_MEMBER_ROLE_EXTERNAL_ID`). El histórico se
+  carga una vez con `--role-arn`. El CUR de una cuenta no toca los costos de las que no trae.
 - Asignación por proyecto con la etiqueta de costos `FINOPS_COST_EXPLORER_PROJECT_TAG_KEY` (por defecto
   `Project`; tiene que estar activada como *cost allocation tag* en la cuenta de administración). AWS solo
   asigna desde que la etiqueta existe en el recurso y está activa; lo demás queda *sin proyecto*.

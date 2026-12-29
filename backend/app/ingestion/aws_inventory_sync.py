@@ -20,6 +20,7 @@ import boto3
 import psycopg
 from botocore.exceptions import BotoCoreError, ClientError
 
+from app.aws_session import member_session
 from app.config import get_settings
 
 log = logging.getLogger(__name__)
@@ -285,9 +286,11 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--regions", help="lista separada por comas; por defecto, las regiones con costo")
+    ap.add_argument("--role-arn", help="rol de solo lectura de otra cuenta; por defecto, las credenciales propias")
     args = ap.parse_args()
+    session = member_session(args.role_arn) if args.role_arn else None
     regions = [r.strip() for r in args.regions.split(",")] if args.regions else None
-    log.info("Inventario: %s", sync(regions))
+    log.info("Inventario: %s", sync(regions, session))
 
 
 if __name__ == "__main__":

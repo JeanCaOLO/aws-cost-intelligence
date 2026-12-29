@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     # true = el scheduler carga costos (Cost Explorer) e inventario de la cuenta de sus propias
     # credenciales. Útil para arrancar con una sola cuenta (sandbox) antes de tener CUR y StackSet.
     direct_account_sync: bool = False
+    # Otras cuentas que se cargan igual (ARN de roles de solo lectura separados por comas). El host
+    # asume cada rol con member_role_external_id.
+    direct_account_role_arns: str = ""
     cur_prefix: str = "cur2/finops-cur2"
     # Etiqueta de costo (CUR 2.0: user_<tag>) que asigna cada línea a un proyecto
     project_tag_key: str = "user_project"
@@ -48,6 +51,10 @@ class Settings(BaseSettings):
     pricing_regions: str = "us-east-1"
 
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    @property
+    def direct_role_arns(self) -> list[str]:
+        return [x.strip() for x in self.direct_account_role_arns.split(",") if x.strip()]
 
     @property
     def psycopg_dsn(self) -> str:

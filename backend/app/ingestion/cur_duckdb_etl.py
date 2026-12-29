@@ -113,8 +113,14 @@ def load_period(
     rows: list[tuple],
 ) -> dict:
     """Reemplaza el período, concilia y marca como sustituidas las estimaciones live cubiertas."""
+    # Las cuentas que el CUR no trae se cargan desde Cost Explorer: sus filas no se tocan ni se concilian.
+    accounts = sorted({r[1] for r in rows if r[1]})
     with pg.transaction(), pg.cursor() as cur:
-        cur.execute("DELETE FROM cost_daily_facts WHERE billing_period = %s", (period,))
+        cur.execute(
+            """DELETE FROM cost_daily_facts WHERE billing_period = %s
+               AND (operation IS DISTINCT FROM 'CostExplorer' OR account_id = ANY(%s))""",
+            (period, accounts),
+        )
         with cur.copy(
             """COPY cost_daily_facts (
                 billing_period, usage_date, account_id, region, service_code, usage_type, operation,
@@ -125,7 +131,11 @@ def load_period(
             for r in rows:
                 copy.write_row((period, *r))
 
-        cur.execute("SELECT COALESCE(SUM(unblended_cost), 0) FROM cost_daily_facts WHERE billing_period = %s", (period,))
+        cur.execute(
+            """SELECT COALESCE(SUM(unblended_cost), 0) FROM cost_daily_facts
+               WHERE billing_period = %s AND operation IS DISTINCT FROM 'CostExplorer'""",
+            (period,),
+        )
         db_total = Decimal(str(cur.fetchone()[0]))
         variance = totals.total_unblended - db_total
         status = "reconciled" if abs(variance) <= RECONCILIATION_TOLERANCE else "mismatch"
@@ -154,9 +164,9 @@ def load_period(
             cur.execute(
                 """
                 UPDATE live_hourly_burn_rate SET status = 'superseded_by_cur'
-                WHERE snapshot_hour < %s AND status = 'estimated_live'
+                WHERE snapshot_hour < %s AND status = 'estimated_live' AND account_id = ANY(%s)
                 """,
-                (totals.max_official_ts,),
+                (totals.max_official_ts, accounts),
             )
             superseded = cur.rowcount
 

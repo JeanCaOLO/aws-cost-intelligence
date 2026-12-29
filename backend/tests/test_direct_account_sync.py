@@ -147,3 +147,68 @@ def test_fetch_rows_allocates_usage_by_project_tag(pg):
                         FROM cost_daily_facts GROUP BY 1, 2, 3 ORDER BY 1""").fetchall()
     assert got == [("-", "unallocated", None, Decimal("3.00")), ("OLO-ORDERS", "direct", "OLO-ORDERS", Decimal("3.00")),
                    ("TMS", "direct", "TMS", Decimal("5.00"))]
+
+
+def test_cur_of_one_account_keeps_cost_explorer_rows_of_another(pg, pg_dsn):
+    import psycopg
+
+    from app.ingestion.cur_duckdb_etl import CurTotals, load_period
+
+    other, period = "444455556666", date(2026, 12, 1)
+    for acct in (ACCT, other):
+        ce.upsert_account(pg, acct, acct, "sandbox")
+        rows = ce.fetch_rows(FakeCE(), acct, date(2026, 12, 1), date(2026, 12, 10))
+        ce.load_rows(pg, acct, [period], rows)
+    cur_row = (date(2026, 12, 1), ACCT, "us-east-2", "AmazonRDS", "x", "op", None, "Usage", 1, "Hrs",
+               Decimal("7"), Decimal("7"), "unallocated", None, "{}")
+    with psycopg.connect(pg_dsn) as conn:
+        result = load_period(conn, period, "a1", CurTotals(1, Decimal("7"), Decimal("7"), None), [cur_row])
+
+    assert result["status"] == "reconciled"  # la otra cuenta no entra en la conciliación
+    totals = "SELECT account_id, SUM(unblended_cost) FROM cost_daily_facts WHERE billing_period = '2026-12-01' GROUP BY 1"
+    assert dict(pg.execute(totals).fetchall()) == {ACCT: Decimal("7"), other: Decimal("3.25")}
+    # La cuenta sin CUR se sigue recargando; la del CUR queda protegida.
+    rows = ce.fetch_rows(FakeCE(), other, date(2026, 12, 1), date(2026, 12, 10))
+    assert ce.load_rows(pg, other, [period], rows)["periods"] == ["2026-12-01"]
+    assert ce.load_rows(pg, ACCT, [period], rows)["periods"] == []
+
+
+def test_burn_rate_uses_last_day_of_each_account(pg, pg_dsn):
+    from sqlalchemy import create_engine
+
+    from app.ingestion.live_sqs_worker import recompute_burn_rate
+
+    for acct, day in ((ACCT, "2026-12-08"), ("444455556666", "2026-12-09")):
+        ce.upsert_account(pg, acct, acct, "sandbox")
+        pg.execute("""INSERT INTO cost_daily_facts (billing_period, usage_date, account_id, service_code, usage_type,
+                      line_item_type, unblended_cost) VALUES ('2026-12-01', %s, %s, 'AmazonRDS', 'x', 'Usage', 24)""", (day, acct))
+    engine = create_engine(pg_dsn.replace("postgresql://", "postgresql+psycopg://", 1))
+    try:
+        with engine.begin() as conn:
+            assert recompute_burn_rate(conn)["current_hourly_usd"] == Decimal("2")
+    finally:
+        engine.dispose()
+
+
+def test_scheduler_syncs_every_account_even_if_one_fails(monkeypatch):
+    import pytest
+
+    from app import aws_session, scheduler
+    from app.config import get_settings
+
+    monkeypatch.setenv("FINOPS_DIRECT_ACCOUNT_ROLE_ARNS", "arn:a, arn:b")
+    monkeypatch.setattr(aws_session, "member_session", lambda arn: arn)
+    get_settings.cache_clear()
+    seen = []
+
+    def fake_sync(session=None):
+        seen.append(session)
+        if session == "arn:a":
+            raise ValueError("sin acceso")
+
+    try:
+        with pytest.raises(RuntimeError, match="arn:a"):
+            scheduler._for_each_account("prueba", fake_sync)
+    finally:
+        get_settings.cache_clear()
+    assert seen == [None, "arn:a", "arn:b"]
