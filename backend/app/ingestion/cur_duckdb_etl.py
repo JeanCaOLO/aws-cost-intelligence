@@ -32,6 +32,8 @@ NET_AMORTIZED_EXPR = """
     CASE line_item_line_item_type
         WHEN 'SavingsPlanCoveredUsage' THEN COALESCE(savings_plan_net_savings_plan_effective_cost, savings_plan_savings_plan_effective_cost, 0)
         WHEN 'DiscountedUsage' THEN COALESCE(reservation_net_effective_cost, reservation_effective_cost, 0)
+        -- La negación solo compensa el costo de lista del uso cubierto: en el amortizado no cuenta.
+        WHEN 'SavingsPlanNegation' THEN 0
         WHEN 'SavingsPlanRecurringFee' THEN 0
         WHEN 'RIFee' THEN 0
         ELSE COALESCE(line_item_net_unblended_cost, line_item_unblended_cost, 0)
