@@ -61,5 +61,5 @@ def current_member(
         text("SELECT role FROM public.finops_members WHERE user_id = :uid AND NOT must_change_password"), {"uid": user_id}
     ).scalar()
     if role is None:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "El usuario no es miembro de la plataforma FinOps")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "El usuario no es miembro de la plataforma")
     return AuthUser(id=user_id, email=claims.get("email"), role=role)

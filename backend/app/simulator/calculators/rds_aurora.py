@@ -12,20 +12,20 @@ class RdsAuroraCalculator(Calculator):
     label = "Amazon RDS / Aurora (PostgreSQL)"
     description = "RDS o Aurora aprovisionado por nodo, o Aurora Serverless v2 por ACU promedio."
     formula = (
-        "Provisioned: C = N_nodos·H·P_inst + S_GB·P_storage + IO_M·P_IO + max(0, B_GB - S_GB)·P_backup | "
-        "Serverless v2: C = ACU_prom·H·P_ACU + S_GB·P_storage + IO_M·P_IO"
+        "Aprovisionado: C = N_nodos·H·P_inst + S_GB·P_alm + ES_M·P_ES + max(0, R_GB - S_GB)·P_respaldo | "
+        "Serverless v2: C = ACU_prom·H·P_ACU + S_GB·P_alm + ES_M·P_ES"
     )
     inputs = (
         InputSpec("deployment", "Modalidad", type="select", default="aurora_serverless_v2", options=DEPLOYMENTS),
         InputSpec("instance_class", "Clase de instancia (aprovisionado)", type="select", default="db.t4g.medium",
                   options=DB_CLASSES),
-        InputSpec("node_count", "Nodos (writer + readers)", default=1, unit="nodos"),
+        InputSpec("node_count", "Nodos (escritura + lectura)", default=1, unit="nodos"),
         InputSpec("hours_per_month", "Horas encendida por mes", default=730, unit="h"),
         InputSpec("acu_avg", "ACU promedio (Serverless v2)", default=1, unit="ACU", min=0),
         InputSpec("storage_gb", "Almacenamiento", default=20, unit="GB"),
         InputSpec("io_millions_per_month", "Operaciones de E/S", default=5, unit="millones/mes",
                   help="Aplica a Aurora Standard; RDS gp3 no cobra E/S."),
-        InputSpec("backup_gb", "Backup total retenido", default=20, unit="GB",
+        InputSpec("backup_gb", "Respaldo total retenido", default=20, unit="GB",
                   help="Solo se cobra el exceso sobre el almacenamiento aprovisionado."),
     )
 
@@ -42,7 +42,7 @@ class RdsAuroraCalculator(Calculator):
         if deployment == "aurora_serverless_v2":
             acu = inputs["acu_avg"]
             if acu < Decimal("0.5") and acu != 0:
-                raise InputError("AmazonRDS.acu_avg: Aurora Serverless v2 tiene mínimo 0.5 ACU (o 0 con auto-pause)")
+                raise InputError("AmazonRDS.acu_avg: Aurora Serverless v2 tiene mínimo 0.5 ACU (o 0 con pausa automática)")
             p_acu = prices.get("aurora.acu_hour", region).price
             compute = result.step("Capacidad ACU", f"{acu} · {hours} · {p_acu}", acu * hours * p_acu)
         else:
@@ -62,7 +62,7 @@ class RdsAuroraCalculator(Calculator):
         backup_gb = inputs["backup_gb"]
         p_backup = prices.get("aurora.backup_gb_month" if is_aurora else "rds.backup_gb_month", region).price
         backup = result.step(
-            "Backup excedente", f"max(0, {backup_gb} - {storage_gb}) · {p_backup}",
+            "Respaldo excedente", f"max(0, {backup_gb} - {storage_gb}) · {p_backup}",
             max(Decimal(0), backup_gb - storage_gb) * p_backup,
         )
         return result.step(

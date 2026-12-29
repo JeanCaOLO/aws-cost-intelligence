@@ -58,7 +58,7 @@ export default function ReconciliationPage() {
       <PageHeader
         eyebrow="Control de calidad"
         title="Conciliación"
-        subtitle="Control 100% factura: total de CUR 2.0 Parquet frente a lo cargado en PostgreSQL, por período."
+        subtitle="Total de la factura detallada (CUR) frente a lo cargado en la plataforma, por período."
         actions={
           <>
             <AccountFilter />
@@ -97,7 +97,7 @@ export default function ReconciliationPage() {
             accent={mismatches > 0 ? 'warning' : 'default'}
             label="Conciliaciones con descuadre"
             value={`${mismatches} de ${rows.length}`}
-            hint={mismatches > 0 ? 'Requieren reproceso del ETL' : 'Todas cuadran'}
+            hint={mismatches > 0 ? 'Hay que volver a procesarlas' : 'Todas cuadran'}
           />
         </div>
       )}
@@ -115,7 +115,7 @@ export default function ReconciliationPage() {
         ) : rows.length === 0 ? (
           <EmptyState
             title="Sin conciliaciones registradas"
-            description="Tras cada carga de CUR 2.0, el ETL (DuckDB) compara el total del Parquet con la suma en cost_daily_facts y registra aquí el resultado: conciliado o descuadre con su varianza."
+            description="Tras cada carga de la factura detallada (CUR) se compara su total con lo guardado en la plataforma y se registra aquí el resultado: conciliado o descuadre con su varianza."
           />
         ) : (
           <div className={tableWrapCls}>
@@ -125,12 +125,12 @@ export default function ReconciliationPage() {
                   <th className={thCls}>Período</th>
                   <th className={thCls}>Cuenta</th>
                   <th className={thCls}>Estado</th>
-                  <th className={`${thCls} text-right`}>Total CUR (unblended)</th>
-                  <th className={`${thCls} text-right`}>Total BD (unblended)</th>
+                  <th className={`${thCls} text-right`}>Total facturado (CUR)</th>
+                  <th className={`${thCls} text-right`}>Total en base de datos</th>
                   <th className={`${thCls} text-right`}>Varianza</th>
-                  <th className={`${thCls} text-right`}>CUR net amortized</th>
-                  <th className={`${thCls} text-right`}>Filas CUR</th>
-                  <th className={thCls}>Assembly ID</th>
+                  <th className={`${thCls} text-right`}>Neto amortizado (CUR)</th>
+                  <th className={`${thCls} text-right`}>Filas (CUR)</th>
+                  <th className={thCls}>ID de entrega</th>
                   <th className={thCls}>Conciliado</th>
                 </tr>
               </thead>

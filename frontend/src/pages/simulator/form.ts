@@ -63,8 +63,8 @@ function parsePct(value: string, label: string, errors: string[]): number {
 
 export function buildDiscounts(d: DiscountDraft, errors: string[]): DiscountProfile {
   return {
-    savings_plan_pct: parsePct(d.savings_plan_pct, 'Savings Plan %', errors),
-    edp_pct: parsePct(d.edp_pct, 'EDP %', errors),
+    savings_plan_pct: parsePct(d.savings_plan_pct, 'Plan de ahorro %', errors),
+    edp_pct: parsePct(d.edp_pct, 'Descuento empresarial %', errors),
     free_tier: d.free_tier,
   }
 }

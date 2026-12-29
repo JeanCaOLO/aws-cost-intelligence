@@ -14,7 +14,8 @@ function translateRedirectError(description: string): string {
   }
   if (msg.includes('access_denied') || msg.includes('access denied')) return 'Se canceló el ingreso con Google.'
   if (msg.includes('provider is not enabled')) return 'El ingreso con Google no está habilitado.'
-  return `No se pudo ingresar con Google: ${description}`
+  console.error(description)
+  return 'No se pudo ingresar con Google. Intenta de nuevo o usa tu correo y contraseña.'
 }
 
 // Se consume una sola vez: si el usuario vuelve a /login después, no se repite el mensaje.

@@ -17,7 +17,7 @@ export function NoAccessPage() {
         </div>
         <div className="min-w-0">
           <h1 className="text-xl font-bold tracking-tight text-carbon">
-            {failed ? 'No se pudo verificar tu acceso' : 'Sin acceso a la plataforma FinOps'}
+            {failed ? 'No se pudo verificar tu acceso' : 'Sin acceso a la plataforma'}
           </h1>
           {failed ? (
             <div className="mt-2">
@@ -25,7 +25,7 @@ export function NoAccessPage() {
             </div>
           ) : (
             <p className="mt-1 text-sm leading-relaxed text-slate-600">
-              Tu usuario no tiene acceso a la plataforma FinOps; pide a un administrador que te agregue.
+              Tu usuario no tiene acceso a la plataforma; pide a un administrador que te agregue.
             </p>
           )}
           <dl className="mt-4 rounded-xl border border-linea bg-fondo px-3.5 py-2.5 text-xs text-slate-600">

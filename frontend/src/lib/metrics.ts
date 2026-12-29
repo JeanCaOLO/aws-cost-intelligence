@@ -2,8 +2,8 @@
 export type CostMetric = 'unblended' | 'net_amortized'
 
 export const METRIC_LABEL: Record<CostMetric, string> = {
-  unblended: 'Unblended',
-  net_amortized: 'Net amortized',
+  unblended: 'Costo facturado',
+  net_amortized: 'Costo neto amortizado',
 }
 
 /**

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { IconAccounts, IconCheck, IconCosts, IconSearch } from '../components/icons'
 import { Badge, Card, EmptyState, ErrorBanner, Kpi, PageHeader, RefreshButton, SkeletonRows } from '../components/ui'
 import { fetchAccounts, fetchCostSummary } from '../lib/api'
+import { environmentEs } from '../lib/es'
 import { fmtPeriod, fmtRelative, fmtUsd } from '../lib/format'
 import { inputSmCls, tableCls, tableWrapCls, tdCls, tdNum, thCls, trCls } from '../lib/styles'
 import { useAsync } from '../lib/useAsync'
@@ -42,12 +43,12 @@ export default function AccountsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="AWS Organization"
+        eyebrow="Organización de AWS"
         title="Cuentas"
         subtitle={
           total
-            ? `${total} cuentas de la AWS Organization · ${active} activas`
-            : 'Cuentas miembro de la AWS Organization sincronizadas por el worker de organización.'
+            ? `${total} cuentas de la organización de AWS · ${active} activas`
+            : 'Cuentas miembro de la organización de AWS.'
         }
         actions={
           <RefreshButton
@@ -85,7 +86,7 @@ export default function AccountsPage() {
       <Card
         bodyClassName="p-0"
         title="Cuentas registradas"
-        subtitle={period ? `Costo unblended de ${fmtPeriod(period)}` : undefined}
+        subtitle={period ? `Costo facturado de ${fmtPeriod(period)}` : undefined}
         actions={
           <div className="relative">
             <IconSearch size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-slate-400" />
@@ -107,7 +108,7 @@ export default function AccountsPage() {
         ) : total === 0 ? (
           <EmptyState
             title="No hay cuentas sincronizadas"
-            description="El sincronizador de la organización (org_inventory_sync) registra aquí cada cuenta miembro y el rol de solo lectura desplegado por el StackSet."
+            description="La sincronización registra aquí cada cuenta miembro y su rol de solo lectura."
           />
         ) : rows.length === 0 ? (
           <EmptyState compact title="Ninguna cuenta coincide con la búsqueda" />
@@ -136,7 +137,7 @@ export default function AccountsPage() {
                       </div>
                     </td>
                     <td className={tdCls}>
-                      <Badge tone={ENV_TONE[(a.environment ?? '').toLowerCase()] ?? 'neutral'}>{a.environment ?? 'unassigned'}</Badge>
+                      <Badge tone={ENV_TONE[(a.environment ?? '').toLowerCase()] ?? 'neutral'}>{environmentEs(a.environment ?? 'unassigned')}</Badge>
                     </td>
                     <td className={tdCls}>{a.business_unit ?? <span className="text-slate-400">—</span>}</td>
                     <td className={tdCls}>

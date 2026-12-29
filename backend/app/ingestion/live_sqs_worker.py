@@ -275,7 +275,7 @@ def alerts_for(recorded: list[dict[str, Any]], burn: dict[str, Any]) -> list[str
     ]
     if burn.get("spike_alert"):
         messages.append(
-            f":chart_with_upwards_trend: Burn rate ${burn['current_hourly_usd']:.4f}/h supera "
+            f":chart_with_upwards_trend: Gasto por hora ${burn['current_hourly_usd']:.4f}/h supera "
             f"+{get_settings().live_alert_pct_threshold:g}% el promedio de 24 h (${burn['avg_prev_24h_usd']:.4f}/h)"
         )
     return messages

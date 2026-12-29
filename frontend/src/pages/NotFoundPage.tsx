@@ -12,7 +12,7 @@ export default function NotFoundPage() {
         description="La ruta solicitada no existe."
         action={
           <Link to="/" className={btnPrimary}>
-            Ir al dashboard <IconArrowRight size={15} />
+            Ir al panel <IconArrowRight size={15} />
           </Link>
         }
       />

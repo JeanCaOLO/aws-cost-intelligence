@@ -1,5 +1,6 @@
 import { IconAlert, IconCheck } from '../../components/icons'
 import { Badge } from '../../components/ui'
+import { inputKeyEs, optionEs, priceKeyEs, unitEs } from '../../lib/es'
 import { fmtNumber, fmtPrice } from '../../lib/format'
 import type { FormulaTrace, PriceSource } from '../../lib/simulator'
 import { tableCls, tdCls, thCls, trCls } from '../../lib/styles'
@@ -7,14 +8,14 @@ import { tableCls, tdCls, thCls, trCls } from '../../lib/styles'
 export function PriceSourceBadge({ source }: { source: PriceSource }) {
   if (source === 'pricing_catalog_cache') {
     return (
-      <Badge tone="good" title="Tarifa pública de AWS Price List Bulk API, cacheada localmente">
-        <IconCheck size={11} /> Tarifa oficial (caché)
+      <Badge tone="good" title="Tarifa pública del catálogo oficial de precios de AWS">
+        <IconCheck size={11} /> Tarifa oficial
       </Badge>
     )
   }
   if (source === 'reference_default') {
     return (
-      <Badge tone="warn" title="No se encontró en pricing_catalog_cache para la región: se usó un valor de referencia">
+      <Badge tone="warn" title="No está en el catálogo de precios para la región: se usó un valor de referencia">
         <IconAlert size={11} /> Tarifa de referencia
       </Badge>
     )
@@ -25,7 +26,7 @@ export function PriceSourceBadge({ source }: { source: PriceSource }) {
 function formatInput(value: unknown): string {
   if (typeof value === 'boolean') return value ? 'sí' : 'no'
   if (typeof value === 'number') return fmtNumber(value)
-  return value == null ? '—' : String(value)
+  return value == null ? '—' : optionEs(String(value))
 }
 
 /** Traza auditable de un componente: fórmula, inputs, tarifas con su origen y pasos del cálculo. */
@@ -42,11 +43,11 @@ export function FormulaTraceView({ trace }: { trace: FormulaTrace }) {
 
       {inputs.length > 0 && (
         <div>
-          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Inputs normalizados</div>
+          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Datos de entrada</div>
           <div className="flex flex-wrap gap-1">
             {inputs.map(([k, v]) => (
               <span key={k} className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-700">
-                {k}=<span className="text-slate-900">{formatInput(v)}</span>
+                {inputKeyEs(k)}: <span className="text-slate-900">{formatInput(v)}</span>
               </span>
             ))}
           </div>
@@ -62,19 +63,19 @@ export function FormulaTraceView({ trace }: { trace: FormulaTrace }) {
             <table className={`${tableCls} bg-white`}>
               <thead>
                 <tr>
-                  <th className={thCls}>Clave</th>
+                  <th className={thCls}>Tarifa</th>
                   <th className={`${thCls} text-right`}>Precio USD</th>
                   <th className={thCls}>Unidad</th>
                   <th className={thCls}>Origen</th>
-                  <th className={thCls}>Rate code</th>
+                  <th className={thCls}>Código de tarifa</th>
                 </tr>
               </thead>
               <tbody>
                 {trace.prices.map((p) => (
                   <tr key={p.key} className={p.source === 'reference_default' ? 'bg-amber-50/60' : trCls}>
-                    <td className={`${tdCls} font-mono text-xs`}>{p.key}</td>
+                    <td className={`${tdCls} text-xs`} title={p.key}>{priceKeyEs(p.key)}</td>
                     <td className={`${tdCls} text-right font-mono text-xs tabular`}>{fmtPrice(p.price)}</td>
-                    <td className={`${tdCls} text-xs`}>{p.unit}</td>
+                    <td className={`${tdCls} text-xs`}>{unitEs(p.unit)}</td>
                     <td className={tdCls}>
                       <PriceSourceBadge source={p.source} />
                     </td>

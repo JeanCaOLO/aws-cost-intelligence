@@ -20,7 +20,7 @@ import { useApplyBrand, useBrand } from '../lib/useBrand'
 type NavItem = { to: string; label: string; icon: (p: { size?: number; className?: string }) => ReactNode; end?: boolean; adminOnly?: boolean; byAccount?: boolean }
 
 const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
-  { title: 'General', items: [{ to: '/', label: 'Dashboard', icon: IconDashboard, end: true, byAccount: true }] },
+  { title: 'General', items: [{ to: '/', label: 'Panel', icon: IconDashboard, end: true, byAccount: true }] },
   {
     title: 'Costos',
     items: [
@@ -259,7 +259,7 @@ export function Layout() {
             <IconMenu size={20} />
           </button>
           {mayoreo ? <MayoreoMark className="h-6" /> : <OloMark className="h-5 w-auto text-white" title="OLO" />}
-          <span className="truncate text-sm font-semibold">AWS Cost Intelligence</span>
+          <span className="truncate text-sm font-semibold">Costos de AWS</span>
         </header>
 
         <main className="scroll-fino min-w-0 flex-1 overflow-y-auto">

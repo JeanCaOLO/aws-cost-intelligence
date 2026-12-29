@@ -46,9 +46,9 @@ export function ProductLockup({ tone = 'dark', compact }: { tone?: 'dark' | 'lig
       {!compact && (
         <div className={`min-w-0 border-l pl-3 leading-tight ${onDark ? 'border-white/15' : 'border-linea'}`}>
           <div className={`truncate text-sm font-bold tracking-tight ${onDark ? 'text-white' : 'text-carbon'}`}>
-            AWS Cost Intelligence
+            Costos de AWS
           </div>
-          <div className={`text-[11px] font-medium ${onDark ? 'text-marca' : 'text-marca-700'}`}>Plataforma FinOps</div>
+          <div className={`text-[11px] font-medium ${onDark ? 'text-marca' : 'text-marca-700'}`}>Control del gasto en la nube</div>
         </div>
       )}
     </div>

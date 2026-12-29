@@ -167,7 +167,7 @@ export function BurnRateChart({ series, height = 240 }: { series: BurnRatePoint[
         {/* Separación de 2px en el color de la superficie entre segmentos apilados */}
         <Bar
           dataKey="estimated_hourly_usd"
-          name="Estimado live"
+          name="Estimado en vivo"
           stackId="burn"
           fill={SERIES_COLORS[0]}
           stroke={SURFACE}
@@ -176,7 +176,7 @@ export function BurnRateChart({ series, height = 240 }: { series: BurnRatePoint[
         />
         <Bar
           dataKey="superseded_hourly_usd"
-          name="Sustituido por CUR"
+          name="Cifra oficial (CUR)"
           stackId="burn"
           fill={SERIES_COLORS[1]}
           stroke={SURFACE}

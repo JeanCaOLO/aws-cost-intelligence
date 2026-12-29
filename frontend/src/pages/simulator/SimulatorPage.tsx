@@ -111,7 +111,7 @@ export default function SimulatorPage() {
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error()
         business_drivers = parsed as Record<string, unknown>
       } catch {
-        return setSaveError(new Error('Los business drivers deben ser un objeto JSON, p. ej. {"usuarios_activos": 10000}.'))
+        return setSaveError(new Error('Los indicadores de negocio deben ser un objeto JSON, p. ej. {"usuarios_activos": 10000}.'))
       }
     }
 
@@ -171,7 +171,7 @@ export default function SimulatorPage() {
       <PageHeader
         eyebrow="Planificación"
         title="Simulador de costos"
-        subtitle="C_mensual = Σ(Qᵢ · Pᵢ) + C_fijos − D · BurnRate_hora = C_mensual / 730. Cada cifra trae su traza auditable."
+        subtitle="C_mensual = Σ(Qᵢ · Pᵢ) + C_fijos − D · Gasto_hora = C_mensual / 730. Cada cifra trae su traza auditable."
       />
 
       {saveNotice && (
@@ -199,7 +199,7 @@ export default function SimulatorPage() {
               </div>
               <div>
                 <label htmlFor="sp" className={labelCls}>
-                  Savings Plan (%)
+                  Plan de ahorro (%)
                 </label>
                 <input
                   id="sp"
@@ -214,7 +214,7 @@ export default function SimulatorPage() {
               </div>
               <div>
                 <label htmlFor="edp" className={labelCls}>
-                  EDP (%)
+                  Dto. empresarial (%)
                 </label>
                 <input
                   id="edp"
@@ -235,7 +235,7 @@ export default function SimulatorPage() {
                 checked={discounts.free_tier}
                 onChange={(e) => setDiscounts({ ...discounts, free_tier: e.target.checked })}
               />
-              Aplicar capa gratuita (free tier) donde corresponda
+              Aplicar capa gratuita donde corresponda
             </label>
           </Card>
 
@@ -359,7 +359,7 @@ export default function SimulatorPage() {
                   </div>
                   <div>
                     <label htmlFor="sc-drivers" className={labelCls}>
-                      Business drivers (JSON opcional)
+                      Indicadores de negocio (JSON opcional)
                     </label>
                     <textarea
                       id="sc-drivers"
@@ -407,7 +407,7 @@ export default function SimulatorPage() {
                       <div className="text-sm font-medium text-marca-100">Total mensual</div>
                       <div className="mt-1 text-[32px] leading-tight font-bold tracking-tight">{fmtUsd(result.total_monthly_usd)}</div>
                       <div className="mt-1 inline-flex rounded-full bg-white/10 px-2 py-0.5 text-xs font-semibold tabular ring-1 ring-white/20 ring-inset">
-                        Burn rate {fmtUsdHourly(result.hourly_burn_usd)}/hora
+                        Gasto por hora: {fmtUsdHourly(result.hourly_burn_usd)}
                       </div>
                     </div>
                     <div className="rounded-xl border border-linea bg-fondo px-4 py-3">
@@ -415,7 +415,7 @@ export default function SimulatorPage() {
                       <div className="mt-0.5 text-lg font-bold text-carbon">{fmtUsd(result.subtotal_monthly_usd)}</div>
                     </div>
                     <div className="rounded-xl border border-linea bg-fondo px-4 py-3">
-                      <div className="text-xs font-medium text-slate-500">Descuento EDP</div>
+                      <div className="text-xs font-medium text-slate-500">Descuento empresarial</div>
                       <div className="mt-0.5 text-lg font-bold text-marca-700">
                         {result.edp_discount_usd > 0 ? `−${fmtUsd(result.edp_discount_usd)}` : fmtUsd(0)}
                       </div>
@@ -428,7 +428,7 @@ export default function SimulatorPage() {
                       <span>
                         {referenceCount} de {result.items.length} componente{result.items.length === 1 ? '' : 's'} usa
                         {referenceCount === 1 ? '' : 'n'} <strong>tarifas de referencia</strong> en lugar de la tarifa oficial
-                        cacheada para {result.target_region}. Sincroniza el catálogo de precios (AWS Price List Bulk API) para
+                        para {result.target_region}. Sincroniza el catálogo de precios para
                         esa región antes de usar la cifra en una decisión.
                       </span>
                     </div>
@@ -444,7 +444,7 @@ export default function SimulatorPage() {
               ) : (
                 !calcError && (
                   <p className="mt-4 rounded-xl border border-dashed border-marca-600/30 bg-marca-50/40 px-4 py-8 text-center text-sm leading-relaxed text-slate-500">
-                    Configurar los componentes y pulsar <strong>Calcular</strong> para ver el costo mensual, el burn rate por hora y la
+                    Configurar los componentes y pulsar <strong>Calcular</strong> para ver el costo mensual, el gasto por hora y la
                     traza de cada fórmula.
                   </p>
                 )
