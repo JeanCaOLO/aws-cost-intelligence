@@ -2,11 +2,13 @@ import { useState, type FormEvent } from 'react'
 import { useAuth } from '../auth/context'
 import { FullScreenMessage } from '../components/FullScreenMessage'
 import { ErrorBanner } from '../components/ui'
+import { useBrand } from '../lib/useBrand'
 import { btnPrimary, btnSecondary, inputCls, labelCls } from '../lib/styles'
 
 /** Tras abrir un enlace de invitación o recuperación, el usuario define su contraseña. */
 export function SetPasswordPage() {
   const { user, updatePassword, signOut } = useAuth()
+  const brand = useBrand()
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [busy, setBusy] = useState(false)
@@ -24,8 +26,8 @@ export function SetPasswordPage() {
   }
 
   return (
-    <FullScreenMessage>
-      <h1 className="text-xl font-bold tracking-tight text-carbon">Define tu contraseña</h1>
+    <FullScreenMessage brand={brand}>
+      <h1 className="text-xl font-bold tracking-tight text-carbon">Definir contraseña</h1>
       <p className="mt-1 text-sm text-slate-500">
         Cuenta: <span className="font-medium text-slate-700">{user?.email}</span>
       </p>

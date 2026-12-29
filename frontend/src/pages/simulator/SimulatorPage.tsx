@@ -263,7 +263,7 @@ export default function SimulatorPage() {
                     compact
                     icon={<IconSimulator size={18} />}
                     title="Escenario vacío"
-                    description="Agrega uno o varios componentes (Lambda, EC2, RDS/Aurora, S3, red…) y ajusta sus parámetros."
+                    description="Agregar uno o varios componentes (Lambda, EC2, RDS/Aurora, S3, red…) y ajustar sus parámetros."
                   />
                 ) : (
                   items.map((item, idx) => (
@@ -395,11 +395,11 @@ export default function SimulatorPage() {
                 <div className={`mt-4 transition-opacity ${stale ? 'opacity-60' : ''}`}>
                   {stale && (
                     <p className="mb-2 flex items-center gap-1.5 text-xs text-slate-600">
-                      <IconInfo size={13} /> Cambiaste parámetros: pulsa “Calcular” para actualizar el resultado.
+                      <IconInfo size={13} /> Los parámetros cambiaron: pulsar “Calcular” para actualizar el resultado.
                     </p>
                   )}
                   <div className="grid grid-cols-2 gap-3">
-                    <div className="relative col-span-2 overflow-hidden rounded-2xl bg-gradient-to-br from-marca-700 via-marca-800 to-carbon px-5 py-4 text-white shadow-realzada">
+                    <div className="relative col-span-2 overflow-hidden rounded-2xl panel-realce bg-gradient-to-br from-marca-700 via-marca-800 to-carbon px-5 py-4 text-white shadow-realzada">
                       <div
                         aria-hidden="true"
                         className="pointer-events-none absolute -top-8 -right-8 h-28 w-28 rounded-[1.75rem] border-[12px] border-white/5"
@@ -436,7 +436,7 @@ export default function SimulatorPage() {
 
                   <div className="mt-3">
                     <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                      Detalle por componente · expande para ver la traza
+                      Detalle por componente · expandir para ver la traza
                     </div>
                     <EstimateItemList items={result.items} subtotal={result.subtotal_monthly_usd} serviceLabels={serviceLabels} />
                   </div>
@@ -444,7 +444,7 @@ export default function SimulatorPage() {
               ) : (
                 !calcError && (
                   <p className="mt-4 rounded-xl border border-dashed border-marca-600/30 bg-marca-50/40 px-4 py-8 text-center text-sm leading-relaxed text-slate-500">
-                    Configura los componentes y pulsa <strong>Calcular</strong> para ver el costo mensual, el burn rate por hora y la
+                    Configurar los componentes y pulsar <strong>Calcular</strong> para ver el costo mensual, el burn rate por hora y la
                     traza de cada fórmula.
                   </p>
                 )

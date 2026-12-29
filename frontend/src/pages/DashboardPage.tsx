@@ -41,7 +41,7 @@ function ReconciliationLight({ row, account }: { row: Reconciliation | null; acc
       }
     : row.status === 'reconciled'
       ? {
-          dot: 'bg-marca-700',
+          dot: 'bg-bien-700',
           ring: 'ring-marca-100',
           panel: 'border-marca-100 bg-marca-50/60',
           icon: <IconCheck size={20} className="text-white" />,
@@ -120,7 +120,7 @@ export default function DashboardPage() {
       <PageHeader
         eyebrow={hasCostData ? periodLabel : 'Resumen'}
         title="Dashboard"
-        subtitle="Gasto oficial conciliado (CUR 2.0) y estimación en vivo de la capa EventBridge."
+        subtitle="Gasto facturado por AWS y estimación en vivo de la capa EventBridge."
         actions={
           <>
             <AccountFilter />
@@ -235,7 +235,7 @@ export default function DashboardPage() {
             <EmptyState
               compact
               title="Sin costos diarios todavía"
-              description="Cuando el ETL cargue el primer corte de CUR 2.0 verás aquí la evolución día a día."
+              description="Cuando el ETL cargue el primer corte de CUR 2.0 aparecerá aquí la evolución día a día."
             />
           )}
         </Card>

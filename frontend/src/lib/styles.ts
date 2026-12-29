@@ -12,7 +12,7 @@ export const labelCls = 'mb-1.5 block text-xs font-semibold text-slate-600'
 
 const btnBase = `inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 ${focusRing}`
 
-export const btnPrimary = `${btnBase} bg-marca-700 text-white shadow-sm hover:bg-marca-800`
+export const btnPrimary = `${btnBase} btn-marca bg-marca-700 text-white shadow-sm hover:bg-marca-800`
 
 export const btnSecondary = `${btnBase} border border-slate-300 bg-white text-carbon shadow-xs hover:border-slate-400 hover:bg-slate-50`
 

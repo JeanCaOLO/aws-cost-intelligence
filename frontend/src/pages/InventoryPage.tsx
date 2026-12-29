@@ -245,7 +245,7 @@ export default function InventoryPage() {
         subtitle={
           inventory.data
             ? rows.length >= INVENTORY_LIMIT
-              ? `Mostrando los ${INVENTORY_LIMIT} vistos más recientemente; refina los filtros para acotar.`
+              ? `Mostrando los ${INVENTORY_LIMIT} vistos más recientemente; se puede acotar con los filtros.`
               : `${rows.length} recursos`
             : undefined
         }

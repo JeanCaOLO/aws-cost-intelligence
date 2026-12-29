@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
-import { OloMark } from './brand'
+import type { Brand } from '../lib/brand'
+import { useApplyBrand } from '../lib/useBrand'
+import { MayoreoMark, OloMark } from './brand'
 import { IconActivity, IconCheck, IconShield, IconSimulator } from './icons'
 
 const HIGHLIGHTS = [
@@ -56,7 +58,21 @@ function BrandPanel() {
   )
 }
 
-export function FullScreenMessage({ children, wide }: { children: ReactNode; wide?: boolean }) {
+export function FullScreenMessage({ children, wide, brand = 'olo' }: { children: ReactNode; wide?: boolean; brand?: Brand }) {
+  useApplyBrand(brand)
+  if (brand === 'mayoreo') {
+    return (
+      <div className="flex min-h-full items-center justify-center bg-lienzo px-4 py-10">
+        <div className={`w-full ${wide ? 'max-w-lg' : 'max-w-md'}`}>
+          <div className="mb-6 flex flex-col items-center gap-3 text-center">
+            <MayoreoMark className="h-14" />
+            <div className="text-base font-semibold text-carbon">AWS Cost Intelligence</div>
+          </div>
+          <div className="tarjeta p-6 sm:p-8">{children}</div>
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="flex min-h-full bg-lienzo">
       <BrandPanel />

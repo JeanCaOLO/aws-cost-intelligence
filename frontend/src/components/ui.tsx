@@ -1,5 +1,6 @@
 import type { FormEvent, ReactNode } from 'react'
 import { btnSecondary } from '../lib/styles'
+import { useBrand } from '../lib/useBrand'
 import { IconAlert, IconCheck, IconInbox, IconMinus, IconRefresh } from './icons'
 
 export function PageHeader({
@@ -14,6 +15,23 @@ export function PageHeader({
   /** Texto pequeño sobre el título (sección / contexto). */
   eyebrow?: ReactNode
 }) {
+  // Mayoreo: barra superior blanca de 64px a todo el ancho; el contexto va debajo, en el contenido.
+  if (useBrand() === 'mayoreo') {
+    return (
+      <>
+        <div className="-mx-4 -mt-4 mb-4 flex min-h-16 flex-wrap items-center justify-between gap-3 border-b border-linea bg-white px-4 py-3 sm:-mx-8 sm:-mt-8 sm:mb-6 sm:px-8">
+          <h1 className="text-[22px] leading-tight font-bold text-carbon">{title}</h1>
+          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        </div>
+        {(eyebrow || subtitle) && (
+          <p className="mb-4 max-w-3xl text-sm leading-relaxed text-slate-500">
+            {eyebrow && <strong className="font-semibold text-carbon">{eyebrow}. </strong>}
+            {subtitle}
+          </p>
+        )}
+      </>
+    )
+  }
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
@@ -65,7 +83,7 @@ export function Card({
 export type DeltaTone = 'good' | 'bad' | 'neutral'
 
 const deltaTones: Record<DeltaTone, string> = {
-  good: 'bg-marca-50 text-marca-800 ring-marca-100',
+  good: 'bg-bien-50 text-bien-800 ring-bien-100',
   bad: 'bg-alerta-50 text-alerta-700 ring-alerta/15',
   neutral: 'bg-slate-100 text-slate-600 ring-slate-200',
 }
@@ -91,6 +109,28 @@ export function Kpi({
   icon?: ReactNode
   delta?: { label: ReactNode; tone?: DeltaTone; title?: string }
 }) {
+  // Mayoreo: todas las tarjetas son blancas y planas (16/32/12), sin degradados ni tarjeta destacada.
+  const mayoreo = useBrand() === 'mayoreo'
+  if (mayoreo) {
+    return (
+      <div className="tarjeta flex min-w-0 flex-col gap-3 p-6">
+        <div className="text-base leading-snug font-semibold text-carbon">{label}</div>
+        <div className="text-[32px] leading-[1.1] font-bold break-words text-carbon">
+          {loading ? <span className="inline-block h-8 w-36 animate-pulse rounded-lg bg-slate-200" /> : value}
+        </div>
+        {(hint || delta) && (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+            {delta && !loading && (
+              <span title={delta.title} className={`rounded-full px-2 py-0.5 font-semibold tabular ring-1 ring-inset ${deltaTones[delta.tone ?? 'neutral']}`}>
+                {delta.label}
+              </span>
+            )}
+            {hint}
+          </div>
+        )}
+      </div>
+    )
+  }
   const hero = accent === 'hero'
   const shell = hero
     ? 'border-marca-800 bg-gradient-to-br from-marca-700 via-marca-800 to-carbon text-white shadow-realzada'
@@ -229,7 +269,7 @@ type BadgeTone = 'neutral' | 'good' | 'bad' | 'warn' | 'info'
 
 const badgeTones: Record<BadgeTone, string> = {
   neutral: 'bg-slate-100 text-slate-700 ring-slate-200',
-  good: 'bg-marca-50 text-marca-800 ring-marca-100',
+  good: 'bg-bien-50 text-bien-800 ring-bien-100',
   bad: 'bg-alerta-50 text-alerta-700 ring-alerta/20',
   warn: 'bg-amber-50 text-amber-800 ring-amber-200',
   info: 'bg-sky-50 text-sky-800 ring-sky-200',

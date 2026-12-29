@@ -12,9 +12,9 @@ function Explanation() {
     <Card className="mb-6" title="¿Qué es la conciliación?">
       <div className="max-w-4xl space-y-3 text-sm leading-relaxed text-slate-600">
         <p>
-          Es la comprobación de que los costos que ves aquí son <strong className="text-carbon">los mismos que AWS factura</strong>.
+          Es la comprobación de que los costos que se muestran aquí son <strong className="text-carbon">los mismos que AWS factura</strong>.
           Cada mes se suma el detalle de la factura que entrega AWS (el archivo CUR) y se compara con lo guardado en esta
-          plataforma. Es como cuadrar el estado de cuenta del banco con tus propios registros.
+          plataforma. Es como cuadrar el estado de cuenta del banco con los registros propios.
         </p>
         <ul className="list-disc space-y-1.5 pl-5">
           <li>
@@ -22,7 +22,7 @@ function Explanation() {
             dólar). Las cifras son confiables.
           </li>
           <li>
-            <strong className="text-carbon">Descuadre:</strong> hay una diferencia mayor. Falta o sobra algo en la carga: no uses
+            <strong className="text-carbon">Descuadre:</strong> hay una diferencia mayor. Falta o sobra algo en la carga: no conviene usar
             las cifras de ese mes hasta que se vuelva a procesar.
           </li>
           <li>

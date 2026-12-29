@@ -14,13 +14,13 @@ import {
 } from 'recharts'
 import type { BurnRatePoint, DailyCost } from '../lib/api'
 import { METRIC_LABEL, SERIES_COLORS, type CostMetric } from '../lib/metrics'
-import { fmtDay, fmtHour, fmtPct, fmtUsd, fmtUsdCompact, fmtUsdHourly } from '../lib/format'
+import { fmtDay, fmtHour, fmtPct, fmtUsd, fmtUsdCompact, fmtUsdHourly, fmtUsdTick } from '../lib/format'
 
 /* Tinta y cromo de gráfico (tokens OLO): ejes y rejilla recesivos, líneas finas sólidas. */
 const SURFACE = '#ffffff'
-const INK_SECONDARY = '#62726b' // slate-500 re-entonado
-const GRID_STROKE = '#e6ece9' // un paso sobre la superficie
-const AXIS_STROKE = '#c3d0ca' // slate-300 re-entonado
+const INK_SECONDARY = 'var(--color-slate-500)'
+const GRID_STROKE = 'var(--color-rejilla)' // un paso sobre la superficie
+const AXIS_STROKE = 'var(--color-slate-300)'
 const AXIS_TICK = { fontSize: 11, fill: INK_SECONDARY, style: { fontVariantNumeric: 'tabular-nums' } }
 
 type Payload = TooltipContentProps<number, string>['payload']
@@ -79,8 +79,8 @@ export function DailyCostChart({ data, metrics, height = 240 }: { data: DailyCos
         <defs>
           {metrics.map((m) => (
             <linearGradient key={m} id={`wash-${m}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={METRIC_COLOR[m]} stopOpacity={0.16} />
-              <stop offset="100%" stopColor={METRIC_COLOR[m]} stopOpacity={0.02} />
+              <stop offset="0%" stopColor={METRIC_COLOR[m]} stopOpacity="var(--lavado-desde)" />
+              <stop offset="100%" stopColor={METRIC_COLOR[m]} stopOpacity="var(--lavado-hasta)" />
             </linearGradient>
           ))}
         </defs>
@@ -128,7 +128,7 @@ export function DailyCostChart({ data, metrics, height = 240 }: { data: DailyCos
 /** Burn rate por hora: barras apiladas estimado live vs. sustituido por CUR. */
 export function BurnRateChart({ series, height = 240 }: { series: BurnRatePoint[]; height?: number }) {
   const max = Math.max(0, ...series.map((s) => s.estimated_hourly_usd + s.superseded_hourly_usd))
-  const tick = (v: number) => (max >= 100 ? fmtUsdCompact(v) : `$${v.toFixed(max >= 1 ? 2 : 4)}`)
+  const tick = (v: number) => (max >= 100 ? fmtUsdCompact(v) : fmtUsdTick(v, max >= 1 ? 2 : 4))
   return (
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={series} margin={{ top: 8, right: 12, bottom: 0, left: 0 }} barCategoryGap="18%" maxBarSize={24}>
@@ -144,7 +144,7 @@ export function BurnRateChart({ series, height = 240 }: { series: BurnRatePoint[
         />
         <YAxis tickFormatter={tick} tick={AXIS_TICK} tickLine={false} axisLine={false} width={64} />
         <Tooltip
-          cursor={{ fill: 'rgba(8,120,92,0.06)' }}
+          cursor={{ fill: 'var(--color-cursor)' }}
           content={(p) => (
             <ChartTooltip
               active={p.active}
