@@ -14,7 +14,7 @@ import {
   fetchReconciliations,
   type Reconciliation,
 } from '../lib/api'
-import { fmtDateTime, fmtInt, fmtPct, fmtPeriod, fmtUsd, fmtUsdHourly, fmtUsdSigned, shortServiceName } from '../lib/format'
+import { fmtDateTime, fmtInt, fmtPct, fmtPeriod, fmtUsd, fmtUsdSigned, shortServiceName } from '../lib/format'
 import { linkCls } from '../lib/styles'
 import { useAccountFilter, withAccount } from '../lib/useAccountFilter'
 import { useAsync } from '../lib/useAsync'
@@ -163,7 +163,7 @@ export default function DashboardPage() {
         <Kpi
           icon={<IconActivity size={18} />}
           label="Gasto por hora actual"
-          value={hasBurn ? `${fmtUsdHourly(burn.data?.current_hourly_usd)}/h` : '—'}
+          value={hasBurn ? `${fmtUsd(burn.data?.current_hourly_usd)}/h` : '—'}
           hint={hasBurn ? 'Última hora medida' : 'Sin datos en vivo'}
           loading={burn.loading && !burn.data}
         />

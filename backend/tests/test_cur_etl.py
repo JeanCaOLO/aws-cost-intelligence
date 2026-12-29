@@ -5,7 +5,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from app.ingestion.cur_duckdb_etl import connect_duckdb, cur_period_glob, load_period, read_cur
+from app.ingestion.cur_duckdb_etl import NET_AMORTIZED_EXPR, connect_duckdb, cur_period_glob, load_period, read_cur
 
 PERIOD = date(2026, 11, 1)
 A1, A2 = "111111111111", "222222222222"
@@ -59,6 +59,19 @@ def cur_source(tmp_path):
 
 def test_cur_period_glob():
     assert cur_period_glob("bkt", "/cur2/finops/", PERIOD) == "s3://bkt/cur2/finops/data/BILLING_PERIOD=2026-11/*.parquet"
+
+
+def test_net_amortized_ignores_savings_plan_negation():
+    """El uso cubierto cuesta su tarifa efectiva; la negación (−costo de lista) no se resta otra vez."""
+    total = connect_duckdb("local").execute(f"""
+        SELECT SUM({NET_AMORTIZED_EXPR}) FROM (VALUES
+            ('Usage', 10.0, 10.0, NULL), ('SavingsPlanCoveredUsage', 3.0, 3.0, 2.0), ('SavingsPlanNegation', -3.0, -3.0, NULL)
+        ) t(line_item_line_item_type, line_item_unblended_cost, line_item_net_unblended_cost,
+            savings_plan_net_savings_plan_effective_cost),
+        (SELECT NULL::DOUBLE AS savings_plan_savings_plan_effective_cost, NULL::DOUBLE AS reservation_net_effective_cost,
+                NULL::DOUBLE AS reservation_effective_cost)
+    """).fetchone()[0]
+    assert total == pytest.approx(12.0)
 
 
 def test_read_cur_totals_and_aggregation(cur_source):

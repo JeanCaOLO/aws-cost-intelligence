@@ -14,7 +14,7 @@ import {
 } from 'recharts'
 import type { BurnRatePoint, DailyCost } from '../lib/api'
 import { METRIC_LABEL, SERIES_COLORS, type CostMetric } from '../lib/metrics'
-import { fmtDay, fmtHour, fmtPct, fmtUsd, fmtUsdCompact, fmtUsdHourly, fmtUsdTick } from '../lib/format'
+import { fmtDay, fmtHour, fmtPct, fmtUsd, fmtUsdCompact, fmtUsdTick } from '../lib/format'
 
 /* Tinta y cromo de gráfico (tokens OLO): ejes y rejilla recesivos, líneas finas sólidas. */
 const SURFACE = '#ffffff'
@@ -150,13 +150,13 @@ export function BurnRateChart({ series, height = 240 }: { series: BurnRatePoint[
               active={p.active}
               payload={p.payload}
               title={`Hora ${fmtHour(String(p.label ?? ''))}`}
-              format={fmtUsdHourly}
+              format={fmtUsd}
               footer={(entries) => {
                 const total = entries.reduce((acc, e) => acc + Number(e.value ?? 0), 0)
                 return (
                   <div className="mt-1.5 flex justify-between border-t border-slate-100 pt-1.5 font-semibold text-carbon">
                     <span>Total/hora</span>
-                    <span className="tabular">{fmtUsdHourly(total)}</span>
+                    <span className="tabular">{fmtUsd(total)}</span>
                   </div>
                 )
               }}
