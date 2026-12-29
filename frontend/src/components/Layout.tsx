@@ -14,23 +14,24 @@ import {
   IconX,
 } from './icons'
 import { Spinner } from './ui'
+import { useAccountFilter, withAccount } from '../lib/useAccountFilter'
 
-type NavItem = { to: string; label: string; icon: (p: { size?: number; className?: string }) => ReactNode; end?: boolean; adminOnly?: boolean }
+type NavItem = { to: string; label: string; icon: (p: { size?: number; className?: string }) => ReactNode; end?: boolean; adminOnly?: boolean; byAccount?: boolean }
 
 const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
-  { title: 'General', items: [{ to: '/', label: 'Dashboard', icon: IconDashboard, end: true }] },
+  { title: 'General', items: [{ to: '/', label: 'Dashboard', icon: IconDashboard, end: true, byAccount: true }] },
   {
     title: 'Costos',
     items: [
-      { to: '/costs', label: 'Costos', icon: IconCosts },
-      { to: '/reconciliation', label: 'Conciliación', icon: IconReconcile, adminOnly: true },
+      { to: '/costs', label: 'Costos', icon: IconCosts, byAccount: true },
+      { to: '/reconciliation', label: 'Conciliación', icon: IconReconcile, adminOnly: true, byAccount: true },
     ],
   },
   {
     title: 'Recursos',
     items: [
       { to: '/accounts', label: 'Cuentas', icon: IconAccounts },
-      { to: '/inventory', label: 'Inventario', icon: IconInventory },
+      { to: '/inventory', label: 'Inventario', icon: IconInventory, byAccount: true },
     ],
   },
   { title: 'Planificación', items: [{ to: '/simulator', label: 'Simulador', icon: IconSimulator }] },
@@ -46,6 +47,7 @@ function initials(email: string | undefined): string {
 
 function SidebarContent({ onNavigate, onClose }: { onNavigate?: () => void; onClose?: () => void }) {
   const { user, isAdmin, signOut } = useAuth()
+  const { accountId } = useAccountFilter()
   const [signingOut, setSigningOut] = useState(false)
 
   return (
@@ -76,10 +78,10 @@ function SidebarContent({ onNavigate, onClose }: { onNavigate?: () => void; onCl
               {group.title}
             </div>
             <ul className="space-y-0.5">
-              {group.items.filter((i) => isAdmin || !i.adminOnly).map(({ to, label, icon: Icon, end }) => (
+              {group.items.filter((i) => isAdmin || !i.adminOnly).map(({ to, label, icon: Icon, end, byAccount }) => (
                 <li key={to}>
                   <NavLink
-                    to={to}
+                    to={byAccount ? withAccount(to, accountId) : to}
                     end={end}
                     onClick={onNavigate}
                     className={({ isActive }) =>

@@ -98,6 +98,8 @@ def test_load_period_reconciles_and_supersedes_live(pg, pg_dsn, cur_source):
     assert pg.execute("SELECT COUNT(*), SUM(unblended_cost) FROM cost_daily_facts").fetchone() == (5, Decimal("10.633333"))
     rec = pg.execute("SELECT status, variance_amount, cur_total_net_amortized, cur_row_count FROM bill_reconciliation").fetchone()
     assert rec == ("reconciled", Decimal("0"), Decimal("4.833333"), 6)
+    assert pg.execute("SELECT account_ids FROM bill_reconciliation").fetchone()[0] == sorted(
+        r[0] for r in pg.execute("SELECT DISTINCT account_id FROM cost_daily_facts"))
     # Fin oficial = 2026-11-30 23:00 => solo la hora de las 22:00 queda sustituida
     statuses = pg.execute("SELECT snapshot_hour, status FROM live_hourly_burn_rate ORDER BY 1").fetchall()
     assert [s for _, s in statuses] == ["superseded_by_cur", "estimated_live", "estimated_live"]
@@ -116,3 +118,56 @@ def test_load_period_flags_mismatch(pg, pg_dsn, cur_source):
         result = load_period(conn, PERIOD, "exec-1", totals, rows)
     assert result["status"] == "mismatch"
     assert pg.execute("SELECT variance_amount FROM bill_reconciliation").fetchone()[0] == Decimal("0.020000")
+
+def test_each_cur_reconciles_only_its_accounts(pg, pg_dsn, cur_source):
+    """El CUR de una cuenta no borra ni recalcula el de otra, y una cuenta que sale del CUR se limpia."""
+    import psycopg
+
+    con = connect_duckdb(cur_source)
+    totals, rows = read_cur(con, cur_source, PERIOD, "user_project")
+    b = "333333333333"
+    pg.execute("""INSERT INTO cost_daily_facts (billing_period, usage_date, account_id, service_code, usage_type,
+                      line_item_type, operation, unblended_cost)
+                  VALUES (%s, %s, %s, 'EC2', 'x', 'Usage', 'CostExplorer', 6)""", (PERIOD, PERIOD, b))
+    row_b = list(next(r for r in rows if r[1] == A2))
+    row_b[1], row_b[10] = b, 7.0
+    totals_b = type(totals)(1, Decimal("7"), Decimal("7"), None)
+
+    def state():
+        return {tuple(r[0]): r[1:] for r in pg.execute(
+            "SELECT account_ids, status, db_total_unblended FROM bill_reconciliation WHERE billing_period = %s", (PERIOD,))}
+
+    with psycopg.connect(pg_dsn) as conn:
+        load_period(conn, PERIOD, "a-1", totals, rows)
+        assert load_period(conn, PERIOD, "b-1", totals_b, [tuple(row_b)])["accounts"] == [b]
+        load_period(conn, PERIOD, "a-2", totals, rows)  # nueva entrega de la primera
+    both = {(A1, A2): ("reconciled", Decimal("10.633333")), (b,): ("reconciled", Decimal("7"))}
+    assert state() == both
+    assert pg.execute("SELECT SUM(unblended_cost) FROM cost_daily_facts WHERE account_id = %s", (b,)).fetchone()[0] == 7
+
+    only_a2 = [r for r in rows if r[1] == A2]
+    with psycopg.connect(pg_dsn) as conn:
+        load_period(conn, PERIOD, "a-3", type(totals)(1, Decimal("0.333333"), Decimal("0.333333"), None), only_a2)
+    assert state() == {(A2,): ("reconciled", Decimal("0.333333")), (b,): both[(b,)]}
+    assert pg.execute("SELECT COUNT(*) FROM cost_daily_facts WHERE account_id = %s", (A1,)).fetchone()[0] == 0
+
+
+def test_cur_job_runs_every_bucket_even_if_one_fails(monkeypatch):
+    from app import scheduler
+    from app.config import Settings
+    from app.ingestion import cur_duckdb_etl
+
+    settings = Settings(_env_file=None, cur_bucket="propio", member_cur_buckets=" otro, propio ,<pendiente>")
+    assert settings.cur_buckets == ["propio", "otro"]
+    seen = []
+
+    def fake(period, bucket):
+        seen.append(bucket)
+        if bucket == "propio":
+            raise RuntimeError("sin acceso")
+
+    monkeypatch.setattr("app.config.get_settings", lambda: settings)
+    monkeypatch.setattr(cur_duckdb_etl, "ingest_cur_billing_period", fake)
+    with pytest.raises(RuntimeError, match="propio"):
+        scheduler.job_cur_etl()
+    assert set(seen) == {"propio", "otro"}

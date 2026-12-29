@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router'
-import { useAuth } from '../auth/context'
+import { AccountFilter } from '../components/AccountFilter'
 import { BarList, BurnRateChart, DailyCostChart } from '../components/charts'
 import { IconActivity, IconAlert, IconArrowRight, IconCheck, IconCosts, IconMinus, IconTrendUp, IconWallet } from '../components/icons'
 import { LiveEventsTable } from '../components/LiveEventsTable'
@@ -16,9 +16,20 @@ import {
 } from '../lib/api'
 import { fmtDateTime, fmtInt, fmtPct, fmtPeriod, fmtUsd, fmtUsdHourly, fmtUsdSigned, shortServiceName } from '../lib/format'
 import { linkCls } from '../lib/styles'
+import { useAccountFilter, withAccount } from '../lib/useAccountFilter'
 import { useAsync } from '../lib/useAsync'
 
-function ReconciliationLight({ row }: { row: Reconciliation | null }) {
+/** La conciliación más reciente de cada CUR (las filas llegan de la más nueva a la más antigua). */
+function latestByCur(rows: Reconciliation[]): Reconciliation[] {
+  const seen = new Map<string, Reconciliation>()
+  for (const r of rows) {
+    const key = r.account_ids.join(',')
+    if (!seen.has(key)) seen.set(key, r)
+  }
+  return [...seen.values()]
+}
+
+function ReconciliationLight({ row, account }: { row: Reconciliation | null; account?: string }) {
   const config = !row
     ? {
         dot: 'bg-slate-100',
@@ -47,14 +58,19 @@ function ReconciliationLight({ row }: { row: Reconciliation | null }) {
         }
 
   return (
-    <div className={`flex h-full flex-col gap-4 rounded-xl border p-4 ${config.panel}`}>
+    <div className={`flex flex-1 flex-col gap-4 rounded-xl border p-4 ${config.panel}`}>
       <div className="flex items-center gap-3">
         <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ring-4 ${config.dot} ${config.ring}`}>
           {config.icon}
         </div>
         <div className="min-w-0">
           <div className="text-base font-bold tracking-tight text-carbon">{config.title}</div>
-          {row && <div className="text-xs font-medium text-slate-500">Período {fmtPeriod(row.billing_period)}</div>}
+          {row && (
+            <div className="text-xs font-medium text-slate-500">
+              {account ? `${account} · ` : ''}
+              {fmtPeriod(row.billing_period)}
+            </div>
+          )}
         </div>
       </div>
       <p className="text-sm leading-relaxed text-slate-600">{config.body}</p>
@@ -68,12 +84,12 @@ function ReconciliationLight({ row }: { row: Reconciliation | null }) {
 }
 
 export default function DashboardPage() {
-  const summary = useAsync(() => fetchCostSummary(), 'summary')
-  const burn = useAsync(() => fetchBurnRate(24), 'burn')
-  const { isAdmin } = useAuth()
-  const recon = useAsync(() => fetchReconciliations(1), 'recon')
-  const daily = useAsync(() => fetchCostDaily(), 'daily')
-  const events = useAsync(() => fetchLiveEvents(50), 'events')
+  const { isAdmin, accountId } = useAccountFilter()
+  const summary = useAsync(() => fetchCostSummary(null, accountId), `summary:${accountId}`)
+  const burn = useAsync(() => fetchBurnRate(24, accountId), `burn:${accountId}`)
+  const recon = useAsync(() => fetchReconciliations(24, accountId), `recon:${accountId}`)
+  const daily = useAsync(() => fetchCostDaily(null, accountId), `daily:${accountId}`)
+  const events = useAsync(() => fetchLiveEvents(50, accountId), `events:${accountId}`)
   const accounts = useAsync(fetchAccounts, 'accounts')
 
   const accountNames = useMemo(
@@ -105,7 +121,12 @@ export default function DashboardPage() {
         eyebrow={hasCostData ? periodLabel : 'Resumen'}
         title="Dashboard"
         subtitle="Gasto oficial conciliado (CUR 2.0) y estimación en vivo de la capa EventBridge."
-        actions={<RefreshButton onClick={reloadAll} loading={loading} />}
+        actions={
+          <>
+            <AccountFilter />
+            <RefreshButton onClick={reloadAll} loading={loading} />
+          </>
+        }
       />
 
       {summary.error && (
@@ -159,9 +180,9 @@ export default function DashboardPage() {
         {isAdmin && (
           <Card
             title="Conciliación del último período"
-            subtitle="CUR 2.0 Parquet vs. PostgreSQL"
+            subtitle="Comprueba que estos costos coinciden con la factura de AWS"
             actions={
-              <Link to="/reconciliation" className={linkCls}>
+              <Link to={withAccount('/reconciliation', accountId)} className={linkCls}>
                 Historial <IconArrowRight size={13} />
               </Link>
             }
@@ -170,8 +191,26 @@ export default function DashboardPage() {
               <ErrorBanner error={recon.error} onRetry={recon.reload} />
             ) : recon.loading && !recon.data ? (
               <SkeletonRows rows={3} />
+            ) : accountId && !recon.data?.length ? (
+              <EmptyState
+                compact
+                title="Sin conciliación todavía"
+                description="Falta la primera factura detallada (CUR) de esta cuenta. Mientras tanto, sus costos vienen de Cost Explorer."
+              />
             ) : (
-              <ReconciliationLight row={recon.data?.[0] ?? null} />
+              <div className="flex h-full flex-col gap-3">
+                {recon.data?.length ? (
+                  latestByCur(recon.data).map((r) => (
+                    <ReconciliationLight
+                      key={r.account_ids.join(',')}
+                      row={r}
+                      account={r.account_ids.map((id) => accountNames.get(id) ?? id).join(', ')}
+                    />
+                  ))
+                ) : (
+                  <ReconciliationLight row={null} />
+                )}
+              </div>
             )}
           </Card>
         )}
@@ -181,7 +220,7 @@ export default function DashboardPage() {
           title="Costo diario"
           subtitle={hasCostData ? `${periodLabel} · unblended vs. net amortized` : 'Período más reciente'}
           actions={
-            <Link to="/costs" className={linkCls}>
+            <Link to={withAccount('/costs', accountId)} className={linkCls}>
               Ver detalle <IconArrowRight size={13} />
             </Link>
           }

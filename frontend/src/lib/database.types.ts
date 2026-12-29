@@ -199,6 +199,8 @@ export type Database = {
           variance_amount: Numeric | null
           cur_total_net_amortized: Numeric
           status: 'reconciled' | 'mismatch'
+          /** Cuentas incluidas en el CUR conciliado. */
+          account_ids: string[]
           reconciled_at: string | null
         }
         Insert: {
@@ -399,18 +401,18 @@ export type Database = {
       /** SETOF DATE, más reciente primero. */
       cost_periods: { Args: never; Returns: string[] }
       /** JSONB: ver CostSummary en lib/api.ts. */
-      cost_summary: { Args: { p_period?: string }; Returns: Json }
+      cost_summary: { Args: { p_period?: string; p_account_id?: string }; Returns: Json }
       cost_daily: {
         Args: { p_period?: string; p_account_id?: string }
         Returns: { usage_date: string; unblended_cost: Numeric; net_amortized_cost: Numeric }[]
       }
       /** Cruce servicio × proyecto del período (proyecto '(sin proyecto)' si no está asignado). */
       cost_service_project: {
-        Args: { p_period?: string }
+        Args: { p_period?: string; p_account_id?: string }
         Returns: { service_code: string; project: string; unblended_cost: Numeric; net_amortized_cost: Numeric }[]
       }
       /** JSONB: ver BurnRate en lib/api.ts. */
-      live_burn_rate: { Args: { p_hours?: number }; Returns: Json }
+      live_burn_rate: { Args: { p_hours?: number; p_account_id?: string }; Returns: Json }
     }
     Enums: {
       [_ in never]: never

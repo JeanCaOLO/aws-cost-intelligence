@@ -7,6 +7,8 @@ Description: >-
   Incluye ademas el rol de solo lectura de la Organization para sincronizar cuentas.
   Modo independiente (una sola cuenta, p. ej. un sandbox): dejar FinOpsToolingAccountId vacio; se
   crean solo el bucket y la exportacion, y el CUR trae unicamente los costos de esa cuenta.
+  Cuenta miembro que lee el host de finops-tooling: indicar FinOpsToolingAccountId y
+  CreateOrgReaderRole=false (el rol de Organizations solo sirve en la cuenta de administracion).
 
 Parameters:
   FinOpsToolingAccountId:
@@ -19,7 +21,12 @@ Parameters:
     Default: ""
     NoEcho: true
     AllowedPattern: "^(.{16,})?$"
-    Description: Obligatorio (16+ caracteres) cuando se indica FinOpsToolingAccountId
+    Description: Obligatorio (16+ caracteres) cuando se crea el rol de Organizations
+  CreateOrgReaderRole:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "true"
+    Description: false en una cuenta miembro (solo se concede la lectura del bucket)
   ExportName:
     Type: String
     Default: finops-cur2
@@ -29,13 +36,16 @@ Parameters:
 
 Conditions:
   HasTooling: !Not [!Equals [!Ref FinOpsToolingAccountId, ""]]
+  HasOrgReader: !And [!Condition HasTooling, !Equals [!Ref CreateOrgReaderRole, "true"]]
 
 Rules:
   ExternalIdWithTooling:
-    RuleCondition: !Not [!Equals [!Ref FinOpsToolingAccountId, ""]]
+    RuleCondition: !And
+      - !Not [!Equals [!Ref FinOpsToolingAccountId, ""]]
+      - !Equals [!Ref CreateOrgReaderRole, "true"]
     Assertions:
       - Assert: !Not [!Equals [!Ref ExternalId, ""]]
-        AssertDescription: ExternalId es obligatorio cuando se indica FinOpsToolingAccountId
+        AssertDescription: ExternalId es obligatorio cuando se crea el rol de Organizations
 
 Resources:
   CurBucket:
@@ -162,7 +172,7 @@ Resources:
   # Lectura de la estructura de la Organization (organizations:ListAccounts solo responde aqui).
   FinOpsOrgReaderRole:
     Type: AWS::IAM::Role
-    Condition: HasTooling
+    Condition: HasOrgReader
     Properties:
       RoleName: FinOpsOrgReaderRole
       MaxSessionDuration: 3600
@@ -196,6 +206,6 @@ Outputs:
     Value: !Sub "${S3Prefix}/${ExportName}"
     Description: Valor de FINOPS_CUR_PREFIX
   OrgReaderRoleArn:
-    Condition: HasTooling
+    Condition: HasOrgReader
     Value: !GetAtt FinOpsOrgReaderRole.Arn
     Description: Valor de FINOPS_ORG_READER_ROLE_ARN

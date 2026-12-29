@@ -1,5 +1,6 @@
 import { Fragment, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
+import { AccountFilter } from '../components/AccountFilter'
 import { DailyCostChart } from '../components/charts'
 import { IconAlert, IconChevron, IconCosts, IconWallet } from '../components/icons'
 import {
@@ -24,7 +25,8 @@ import {
 } from '../lib/api'
 import { METRIC_LABEL, type CostMetric } from '../lib/metrics'
 import { fmtPct, fmtPeriod, fmtUsd, fmtUsdSigned, shortServiceName } from '../lib/format'
-import { inputCls, inputSmCls, labelCls, tableCls, tdCls, tdNum, thCls, trCls } from '../lib/styles'
+import { inputCls, labelCls, tableCls, tdCls, tdNum, thCls, trCls } from '../lib/styles'
+import { useAccountFilter } from '../lib/useAccountFilter'
 import { useAsync } from '../lib/useAsync'
 
 type Dimension = 'service' | 'account' | 'project'
@@ -224,7 +226,7 @@ function groupChildren(cross: ServiceProjectCost[], parent: 'service' | 'project
 export default function CostsPage() {
   const [params, setParams] = useSearchParams()
   const period = params.get('period') ?? ''
-  const accountId = params.get('account') ?? ''
+  const { accountId } = useAccountFilter()
   const metric: CostMetric = params.get('metric') === 'net_amortized' ? 'net_amortized' : 'unblended'
   const [dimension, setDimension] = useState<Dimension>('service')
 
@@ -236,9 +238,9 @@ export default function CostsPage() {
   }
 
   const periods = useAsync(fetchPeriods, 'periods')
-  const summary = useAsync(() => fetchCostSummary(period || null), `summary:${period}`)
+  const summary = useAsync(() => fetchCostSummary(period || null, accountId), `summary:${period}:${accountId}`)
   const daily = useAsync(() => fetchCostDaily(period || null, accountId || null), `daily:${period}:${accountId}`)
-  const cross = useAsync(() => fetchCostServiceProject(period || null), `cross:${period}`)
+  const cross = useAsync(() => fetchCostServiceProject(period || null, accountId), `cross:${period}:${accountId}`)
   const childRows = useMemo(
     () => (cross.data && dimension !== 'account' ? groupChildren(cross.data, dimension) : undefined),
     [cross.data, dimension],
@@ -259,15 +261,18 @@ export default function CostsPage() {
         title="Costos"
         subtitle="Facturación oficial CUR 2.0 conciliada: desglose por servicio, cuenta y proyecto."
         actions={
-          <RefreshButton
-            loading={summary.loading || daily.loading || cross.loading}
-            onClick={() => {
-              periods.reload()
-              summary.reload()
-              daily.reload()
-              cross.reload()
-            }}
-          />
+          <>
+            <AccountFilter />
+            <RefreshButton
+              loading={summary.loading || daily.loading || cross.loading}
+              onClick={() => {
+                periods.reload()
+                summary.reload()
+                daily.reload()
+                cross.reload()
+              }}
+            />
+          </>
         }
       />
 
@@ -401,22 +406,6 @@ export default function CostsPage() {
               className="2xl:col-span-2"
               title="Costo diario"
               subtitle={`${METRIC_LABEL[metric]}${accountId ? ` · ${selectedAccountLabel}` : ' · todas las cuentas'}`}
-              actions={
-                <select
-                  aria-label="Filtrar por cuenta"
-                  className={`${inputSmCls} w-56 max-w-full`}
-                  value={accountId}
-                  onChange={(e) => setParam('account', e.target.value)}
-                >
-                  <option value="">Todas las cuentas</option>
-                  {accountOptions.map((a) => (
-                    <option key={a.key} value={a.key}>
-                      {a.label === a.key ? a.key : `${a.label} (${a.key})`}
-                    </option>
-                  ))}
-                  {accountId && !accountOptions.some((a) => a.key === accountId) && <option value={accountId}>{accountId}</option>}
-                </select>
-              }
             >
               {daily.error ? (
                 <ErrorBanner error={daily.error} onRetry={daily.reload} />

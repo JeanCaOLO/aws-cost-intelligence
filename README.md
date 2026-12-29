@@ -119,6 +119,12 @@ python -m app.ingestion.live_sqs_worker --recompute       # tasa por hora a part
   --template-file infra/cur-export/data-export-cur2.yaml --region us-east-1` sin parámetros (modo
   independiente). Luego `FINOPS_CUR_BUCKET=finops-cur2-<cuenta>`; el ETL responde `no_data_yet` hasta la
   primera entrega (hasta 24 h) y desde entonces el CUR reemplaza a Cost Explorer en esos periodos.
+- **CUR de otra cuenta:** la misma plantilla en esa cuenta con `FinOpsToolingAccountId=<finops-tooling>` y
+  `CreateOrgReaderRole=false`; luego agregar `finops-cur2-<cuenta>` a `FINOPS_MEMBER_CUR_BUCKETS`. Cada CUR
+  se concilia aparte y solo desde el mes en que se activó; dos CUR no deben traer la misma cuenta.
+- Al actualizar `finops-tooling`, revisar antes el *change set*: una imagen de Amazon Linux más nueva
+  reemplaza el host. Para evitarlo, `AmiId=/finops/host-ami` (parámetro SSM con la imagen en uso); para
+  actualizar la imagen a propósito, cambiar ese parámetro.
 
 ## Despliegue en AWS (orden)
 

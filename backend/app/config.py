@@ -20,6 +20,9 @@ class Settings(BaseSettings):
 
     # CUR 2.0 (Data Exports) en el bucket del Data Lake de finops-tooling
     cur_bucket: str = ""
+    # Buckets CUR de otras cuentas con exportación propia (separados por comas; mismo cur_prefix). Cada
+    # bucket concede la lectura al rol del host. No repetir cuentas que ya traiga otro CUR.
+    member_cur_buckets: str = ""
     # true = el scheduler carga costos (Cost Explorer) e inventario de la cuenta de sus propias
     # credenciales. Útil para arrancar con una sola cuenta (sandbox) antes de tener CUR y StackSet.
     direct_account_sync: bool = False
@@ -55,6 +58,11 @@ class Settings(BaseSettings):
     @property
     def direct_role_arns(self) -> list[str]:
         return [x.strip() for x in self.direct_account_role_arns.split(",") if x.strip()]
+
+    @property
+    def cur_buckets(self) -> list[str]:
+        names = [self.cur_bucket, *self.member_cur_buckets.split(",")]
+        return list(dict.fromkeys(n.strip() for n in names if n.strip() and "<" not in n))
 
     @property
     def psycopg_dsn(self) -> str:
